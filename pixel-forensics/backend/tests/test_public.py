@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.forensic import origin
 from app.main import app
 from app.provenance import watermark
 from app.services.images import decode, encode
@@ -39,7 +40,38 @@ def test_public_scan(count, monkeypatch):
     assert methods[2]["measurements"]["values"]["Usable references"] == count
     assert methods[2]["status"] == ("completed" if count >= 3 else "insufficient")
     assert methods[-1]["status"] == "skipped"
-    assert "synthetic" in events[-1]["summary"]["assessment"]
+    assert "AI generation or editing" in events[-1]["summary"]["assessment"]
+
+
+@pytest.mark.parametrize(
+    "score,expected", [(0.1, "No clear signs"), (0.7, "Inconclusive"), (0.96, "Possibly AI")]
+)
+def test_quick_result(monkeypatch, score, expected):
+    monkeypatch.setenv("ENABLE_DIFFUSION", "0")
+    monkeypatch.setenv("ENABLE_DETECTOR", "1")
+    monkeypatch.setattr(origin, "classify", lambda rgb: {"artificial": score, "human": 1 - score})
+    data = encode(rgb)
+    events = submit("investigate", [("file", ("photo.png", data, "image/png"))], {"auto_restore": True})
+    kinds = [e["type"] for e in events]
+    assert kinds.index("assessment") < kinds.index("restored") < kinds.index("module")
+    assert events[kinds.index("assessment")]["summary"]["assessment"].startswith(expected)
+    result = events[kinds.index("restored")]
+    assert result["manifest"]["source_sha256"] == hashlib.sha256(data).hexdigest()
+    assert result["manifest"]["settings"]["color"] == 100
+    assert result["manifest"]["settings"]["noise"] == 32
+    assert decode(base64.b64decode(result["image"]))[0].shape == rgb.shape
+    assert kinds.count("module") == 5 and kinds[-1] == "complete"
+
+
+def test_cleanup_failure_preserves_assessment(monkeypatch):
+    from app.restoration import pipeline
+
+    monkeypatch.setenv("ENABLE_DIFFUSION", "0")
+    monkeypatch.setenv("ENABLE_DETECTOR", "0")
+    monkeypatch.setattr(pipeline, "apply", Mock(side_effect=ValueError()))
+    events = submit("investigate", [source], {"auto_restore": True})
+    assert "cleanup_error" in [e["type"] for e in events]
+    assert events[-1]["type"] == "complete"
 
 
 def test_region_and_provenance():

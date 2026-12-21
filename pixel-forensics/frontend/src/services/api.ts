@@ -27,6 +27,8 @@ export type Method = {
 export type Summary = {
   assessment: string;
   reason: string;
+  scope_title: string;
+  scope: string;
   detector: string;
   warning: string;
   scores?: Record<string, number>;
@@ -61,6 +63,8 @@ export type Manifest = {
 type Event =
   | { type: "progress"; task: string }
   | { type: "error"; message: string }
+  | { type: "cleanup_error"; message: string }
+  | { type: "assessment"; summary: Summary }
   | ({ type: "source" } & Source)
   | { type: "module"; module: Method }
   | { type: "complete"; summary: Summary }
@@ -102,7 +106,8 @@ export async function processImage(
     for (const line of lines) {
       const ev: Event = JSON.parse(line);
       if (ev.type === "error") throw Error(ev.message);
-      if (ev.type === "complete" || ev.type === "restored") complete = true;
+      if (ev.type === (path === "investigate" ? "complete" : "restored"))
+        complete = true;
       onEvent(ev);
     }
   }

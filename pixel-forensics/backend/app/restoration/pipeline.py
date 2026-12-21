@@ -1,8 +1,28 @@
 import numpy as np
 
+from app.schemas.inputs import Edit
 from app.services.images import gray
 
 from . import deblocking, denoising, edge_refinement, inpainting, lighting, texture
+
+
+def automatic(values):
+    """Choose gentle visual adjustments without using an origin prediction."""
+    grain = values["Noise proxy"] > 5
+    halos = values["Near-edge ripple"] > 35
+    soft = values["Edge variance"] < 45
+    light = values["Mean light"]
+    return Edit(
+        mode="Custom",
+        noise=32 if grain else 16 if halos else 8,
+        detail=85,
+        color=100,
+        deblock=30 if values["Block excess"] > 1 else 0,
+        texture=0 if grain or halos else 6,
+        edge=0 if grain or halos else 16 if soft else 6,
+        shadows=6 if 12 < light < 65 else 0,
+        highlights=-6 if 200 < light < 243 else 0,
+    )
 
 
 def apply(rgb, s, mask=None):

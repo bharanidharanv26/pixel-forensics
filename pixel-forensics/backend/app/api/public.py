@@ -126,7 +126,7 @@ def b64(raw):
 
 
 def investigate(raw, mime, name, refs, settings):
-    rgb, _, fmt = decode(raw, mime)
+    rgb, alpha, fmt = decode(raw, mime)
     sample = center(rgb)
     g = gray(sample)
     yield event(
@@ -137,6 +137,18 @@ def investigate(raw, mime, name, refs, settings):
         format=fmt,
         sample=[g.shape[1], g.shape[0]],
     )
+    yield event("progress", task="Checking for AI generation and editing")
+    prov = inspect(raw, settings.verify_google)
+    summary = origin.assess(rgb, prov)
+    defects = deblocking.inspect(sample)
+    summary.update(defects=defects, provenance=prov, processed_at=now())
+    if settings.auto_restore:
+        yield event("assessment", summary=summary)
+        try:
+            yield from render(rgb, alpha, pipeline.automatic(defects["measurements"]), None, prov)
+        except Exception:
+            logger.exception("Automatic correction failed")
+            yield event("cleanup_error", message="Automatic correction failed. Try the manual editor.")
     methods = [
         ("Noise residual", lambda: noise_analysis.analyze(g, settings.sigma, settings.kernel)),
         ("Frequency spectrum", lambda: frequency_analysis.analyze(g)),
@@ -167,10 +179,6 @@ def investigate(raw, mime, name, refs, settings):
         )
         module["views"] = {k: b64(encode(resize(v, 1200))) for k, v in module["views"].items()}
         yield event("module", module=module)
-    yield event("progress", task="Reviewing origin and visible defects")
-    prov = inspect(raw, settings.verify_google)
-    summary = origin.assess(rgb, prov)
-    summary.update(defects=deblocking.inspect(sample), provenance=prov, processed_at=now())
     yield event("complete", summary=summary)
 
 
@@ -185,10 +193,16 @@ def restore(raw, mime, settings, mask):
             raise HTTPException(
                 422, "The mask is empty. Select an area or clear the mask to edit the full image."
             )
-    yield event("progress", task="Refining the selected pixels")
+    yield from render(rgb, alpha, settings, selection, inspect(raw))
+
+
+def render(rgb, alpha, settings, selection, prov):
+    yield event(
+        "progress",
+        task="Applying gentle corrections" if selection is None else "Refining the selected pixels",
+    )
     out = pipeline.apply(rgb, settings, selection)
     yield event("progress", task="Comparing with the original")
-    prov = inspect(raw)
     source_hash = prov["metadata"]["SHA-256"]
     note = f"Pixel Forensics restored derivative. Original SHA-256: {source_hash}. Credentials apply to the original only."
     details = prov["verification_details"]
@@ -214,7 +228,7 @@ def restore(raw, mime, settings, mask):
         output_sha256=hashlib.sha256(data).hexdigest(),
         settings=settings.model_dump(),
         processed_at=now(),
-        mask_sha256=hashlib.sha256(selection).hexdigest() if mask else None,
+        mask_sha256=hashlib.sha256(selection).hexdigest() if selection is not None else None,
         changed_pixels=int(np.count_nonzero(delta)),
         dimensions=[rgb.shape[1], rgb.shape[0]],
         metrics=metrics(resize(rgb, 1024), resize(out, 1024)),

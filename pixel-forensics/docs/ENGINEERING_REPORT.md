@@ -8,13 +8,13 @@ The application has two phases: investigate and restore. React holds the selecte
 
 | Check | Result |
 | --- | --- |
-| Python 3.12, optional CPU models enabled | **22 passed.** Includes direct uploads, PRNU with zero, duplicate, insufficient and sufficient references, corruption handling, image formats, mask bounds, source and output hashes, provenance, classifier inference, diffusion and protected pixel checks. The default suite passed 21 with one optional model test skipped. Starlette emitted a TestClient/httpx deprecation warning. |
+| Python 3.12, optional CPU models enabled | **34 passed.** Includes source explanations, automatic correction, assessment thresholds, partial failures, direct uploads, PRNU with zero, duplicate, insufficient and sufficient references, corruption handling, image formats, mask bounds, source and output hashes, provenance, classifier inference, diffusion and protected pixel checks. The default suite passed 33 with one optional model test skipped. Starlette emitted a TestClient/httpx deprecation warning. |
 | React | **5 passed** in Vitest. Direct file selection, invalid files, interactive sample, synchronized zoom and reversible editor state. TypeScript, Vite production build, ESLint and Ruff passed. |
 | Chrome | Verified upload without credentials, all five methods, actual diffusion inference, painting a selection, protecting a region, changing brightness, slider, side-by-side comparison, PNG and JSON downloads, original/output digests, switching phases, starting over and using the sample. Verified horizontal fit at 390 px. Tested the FastAPI build and Vite proxy. |
 | Source verification | `c2pa-python` 0.39.2 read the [C2PA SDK CA.jpg fixture](https://github.com/contentauth/c2pa-rs/blob/main/sdk/tests/fixtures/CA.jpg) as valid with trust unconfirmed. The unsigned sample had no embedded credential. A mock exercised Google consent, positive response and failure handling. Live Google verification is untested. |
 | File workflow | The separate local command produced a PDF, JSON, PNG and visualizations. |
 
-Screenshots: [upload](landing.png), [mobile](mobile.png), [findings](results.png), [mask](studio.png), [comparison](compare.png).
+Screenshots: [upload](landing.png), [mobile](mobile.png), [automatic result](quick.png), [findings](results.png), [mask](studio.png), [comparison](compare.png).
 
 ## Interpreting the results
 
@@ -26,9 +26,13 @@ Screenshots: [upload](landing.png), [mobile](mobile.png), [findings](results.png
 | Interpolation | Horizontal/vertical correlations, 9×9 local covariance, four-neighbor prediction error, error by column phase and a magnified center crop. These measurements also respond to periodic textures. |
 | Diffusion | [Google DDPM CIFAR-10](https://huggingface.co/google/ddpm-cifar10-32), tested revision `267b167dc01f0e4e61923ea244e8b988f84deb80`. Resize to 32×32, add noise at timestep 200 with seed 42, then take 11 deterministic DDIM steps. Compare the thumbnail and reconstruction with MAE, MSE, PSNR and SSIM. Small local edits may disappear. The studio never receives reconstructed pixels. |
 
-The first four methods and visible quality checks use the native center region, at most 1536×1536. Peripheral problems can be missed. Map colors are scaled per image. The 1280×853 landscape produced DDPM MAE 17.6204, MSE 515.8743, PSNR 21.0054 dB and SSIM 0.71855. With no camera references, PRNU was insufficient. The overall assessment was inconclusive.
+The first four methods and visible quality checks use the native center region, at most 1536×1536. Peripheral problems can be missed. Map colors are scaled per image. The 1280×853 landscape produced DDPM MAE 17.6204, MSE 515.8743, PSNR 21.0054 dB and SSIM 0.71855. With no camera references, PRNU was insufficient. The experimental classifier returned an artificial score of 0.351, displayed as “No clear signs of AI generation.”
+
+When there are no source indicators and model inference is available, scores below 0.50 indicate the non-AI class scored higher, 0.50 to below 0.90 is inconclusive and 0.90 or above flags possible AI generation. Scores are uncalibrated. The evaluation below measures the 0.90 flagging threshold, not the reliability of each display category.
 
 The source assessment considers explicit AI-related terms, credentials, a supported Google watermark response if requested, camera tags and optional independent model output. A camera tag cannot exclude later edits. Free text may be misleading. Camera tags and conflicting model evidence lead to an inconclusive assessment in the absence of more specific source statements. Classical signals do not cast votes on a binary origin verdict.
+
+The left panel and JSON record explain the result using the original file. The app tracks which field contained an AI term, distinguishes a declared composite from a creation action, and quotes an edit description only when attached to an AI-tagged C2PA action. It displays the credential validation status or an editable-metadata caveat. A plain-text prompt excerpt, if shown, describes a requested change. The classifier has no object localization capability. The comparison slider shows the app's own corrections. A Chrome test using a PNG with deliberately added Software and prompt fields verified the explanation path independently of classifier accuracy.
 
 ## Independent classifier evaluation
 
@@ -44,6 +48,8 @@ False-positive rate **28.7%**, false-negative rate **47.2%**, recall **52.8%**, 
 To reproduce, install ML requirements and `pyarrow`, obtain the test Parquet at the stated revision, point `DETECTOR_PATH` at the model snapshot and run `python evaluate.py path/to/test.parquet` in `backend`.
 
 ## Restoration and evidence preservation
+
+With `auto_restore: true`, the investigation stream sends the original's assessment, then a separate full-size PNG before delivering the five detailed methods. The automatic preset adjusts smoothing, sharpening, compression correction and shadow or highlight treatment from the visual measurements. It keeps warmth neutral, sets denoiser color preservation to 100 and never reads the origin prediction. Manual edits start from the original. A failed automatic correction leaves the assessment available.
 
 Visible quality checks estimate noise, excess 8-pixel boundary contrast, texture variation, edge ripple, chroma speckling, edge variance and exposure. These are heuristics; inspect the image before changing it. The web editor applies bilateral, median, Gaussian, non-local means or wavelet denoising, selective block smoothing, luminance texture and edge enhancement, local contrast, tone and warmth. It does not redraw objects, change perspective or recover missing scene information. Color conversions, clipping and user adjustments can affect appearance.
 

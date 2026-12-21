@@ -56,17 +56,16 @@ export default function Landing({
         <section className="intro">
           <div className="eyebrow">
             <ScanLine />
-            Image analysis & restoration
+            AI image check
           </div>
           <h1>
-            See beyond
+            Is this image
             <br />
-            the <em>pixels.</em>
+            <em>AI-generated?</em>
           </h1>
           <p>
-            Check an image for signs of AI generation or editing. Explore five
-            forensic analyses, then restore visible defects while preserving the
-            original.
+            Upload a photo to check for signs of AI editing or generation. Get
+            an estimate and a cleaned-up copy automatically.
           </p>
           <input
             hidden
@@ -206,31 +205,6 @@ export default function Landing({
           </figcaption>
         </figure>
       </div>
-      <section className="examples">
-        <h2>Explore the five analyses</h2>
-        <div className="five">
-          {methods.map(([Symbol, name, text], idx) => (
-            <button
-              key={name}
-              aria-pressed={idx === i}
-              onClick={() => {
-                setIndex(idx);
-                if (window.innerWidth < 850)
-                  document
-                    .querySelector(".sample")
-                    ?.scrollIntoView({ block: "center" });
-              }}
-            >
-              <div className="bar">
-                <Symbol />
-                <span className="mono">0{idx + 1}</span>
-              </div>
-              <strong>{name}</strong>
-              <p>{text}</p>
-            </button>
-          ))}
-        </div>
-      </section>
     </main>
   );
 }

@@ -203,7 +203,7 @@ export default function Studio({
         <h1>Restore image</h1>
         <button onClick={back}>
           <ArrowLeft />
-          View all five analyses
+          Back to AI check
         </button>
       </div>
       <div className="studio">

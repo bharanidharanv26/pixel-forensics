@@ -1,5 +1,6 @@
 import hashlib
 import io
+import re
 
 from PIL import ExifTags, Image, JpegImagePlugin
 
@@ -7,9 +8,88 @@ from app.services.images import MIME
 
 from .watermark import verify
 
+SOURCE_TYPES = {
+    "trainedalgorithmicmedia": "generated",
+    "compositewithtrainedalgorithmicmedia": "composite",
+    "compositesynthetic": "composite",
+}
+AI_TERMS = {
+    "stable diffusion": "Stable Diffusion",
+    "midjourney": "Midjourney",
+    "dall-e": "DALL-E",
+    "dall·e": "DALL·E",
+    "comfyui": "ComfyUI",
+    "adobe firefly": "Adobe Firefly",
+    "negative prompt:": "Negative prompt:",
+    "trainedalgorithmicmedia": "trainedAlgorithmicMedia",
+    "compositewithtrainedalgorithmicmedia": "compositeWithTrainedAlgorithmicMedia",
+    "compositesynthetic": "compositeSynthetic",
+}
+
 
 def clean(value):
     return str(value).replace("\x00", "")[:512]
+
+
+def short_text(value):
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(clean(value).split())
+    return text if len(text) <= 120 else text[:117] + "…"
+
+
+def action_records(manifest):
+    actions, ai_actions = [], []
+    for assertion in manifest.get("assertions", []):
+        if not assertion.get("label", "").startswith("c2pa.actions"):
+            continue
+        for item in assertion.get("data", {}).get("actions", []):
+            if len(actions) == 50:
+                return actions, ai_actions
+            action = clean(item.get("action", ""))
+            source = clean(item.get("digitalSourceType", ""))
+            actions.append(f"{action} {source}".strip())
+            token = source.rstrip("/").rsplit("/", 1)[-1].lower()
+            if token not in SOURCE_TYPES:
+                continue
+            agent = item.get("softwareAgent", "")
+            if isinstance(agent, dict):
+                agent = agent.get("name")
+            # Only quote descriptions belonging to this specific AI-tagged action.
+            description = short_text(item.get("description"))
+            changes = item.get("changes")
+            if not description and isinstance(changes, list):
+                for region in changes:
+                    if isinstance(region, dict):
+                        description = short_text(region.get("description"))
+                        if description:
+                            break
+            ai_actions.append(
+                {
+                    "action": action,
+                    "source_type": token,
+                    "software": short_text(agent),
+                    "description": description,
+                }
+            )
+    return actions, ai_actions
+
+
+def marker_fields(meta, xmp, details):
+    # Keep the exact field behind each match. A mention in editable text has
+    # different evidentiary weight from a signed creation or editing action.
+    fields = {**meta, "XMP": xmp, "C2PA": " ".join(details.get("actions", []))}
+    matches = {}
+    for key, value in fields.items():
+        text = str(value).lower()
+        for term in AI_TERMS:
+            if term == "trainedalgorithmicmedia":
+                found = re.search(r"(?<![a-z])trainedalgorithmicmedia\b", text)
+            else:
+                found = term in text
+            if found:
+                matches.setdefault(term, []).append(key)
+    return matches
 
 
 def credentials(raw, mime):
@@ -33,17 +113,12 @@ def credentials(raw, mime):
         ):
             state = reader.get_validation_state()
             manifest = reader.get_active_manifest() or {}
-            actions = []
-            for assertion in manifest.get("assertions", []):
-                if assertion.get("label", "").startswith("c2pa.actions"):
-                    for a in assertion.get("data", {}).get("actions", [])[:50]:
-                        actions.append(
-                            clean(a.get("action", "")) + " " + clean(a.get("digitalSourceType", ""))
-                        )
+            actions, ai_actions = action_records(manifest)
             details = {
                 "validation": state,
                 "issuer": clean(manifest.get("signature_info", {}).get("issuer", "Unknown")),
                 "actions": actions[:50],
+                "ai_actions": ai_actions,
             }
             return {
                 "Valid": "Credential valid · trust unconfirmed",
@@ -96,24 +171,11 @@ def inspect(raw, verify_google=False):
             else im.info["xmp"].decode(errors="ignore")
         )
         status, details = credentials(raw, MIME[im.format])
-    text = (str(meta) + str(details.get("actions", "")) + xmp).lower()
-    markers = [
-        s
-        for s in (
-            "trainedalgorithmicmedia",
-            "compositesynthetic",
-            "stable diffusion",
-            "midjourney",
-            "dall-e",
-            "comfyui",
-            "adobe firefly",
-            "negative prompt:",
-        )
-        if s in text
-    ]
+    matches = marker_fields(meta, xmp, details)
     details.update(
-        declared_ai=bool(markers),
-        markers=markers,
+        declared_ai=bool(matches),
+        markers=list(matches),
+        marker_fields=matches,
         metadata_status="Provenance detected"
         if len(meta) > 4 + int(im.format == "JPEG") or details or xmp
         else "Provenance unavailable",

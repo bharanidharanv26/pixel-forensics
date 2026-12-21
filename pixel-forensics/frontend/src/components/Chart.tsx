@@ -8,7 +8,7 @@ import {
 } from "recharts";
 export default function Chart({ data }: { data: { x: number; y: number }[] }) {
   return (
-    <div style={{ width: "100%", height: 145 }}>
+    <div style={{ width: "100%", height: 145, overflow: "clip" }}>
       <ResponsiveContainer>
         <AreaChart data={data}>
           <XAxis dataKey="x" fontSize={11} stroke="#a5aec5" minTickGap={20} />

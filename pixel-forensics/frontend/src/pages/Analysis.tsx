@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ArrowRight, Download, ScanSearch } from "lucide-react";
+import { Download } from "lucide-react";
 import { Defects, Provenance, Stats, methods } from "../components/Common";
 import Chart from "../components/Chart";
 import { Viewer } from "../components/Viewer";
-import { downloadRecord, type Scan, type Method } from "../services/api";
+import { type Scan, type Method } from "../services/api";
 
 function Evidence({
   module: m,
@@ -89,33 +89,12 @@ function Evidence({
   );
 }
 
-export default function Analysis({
-  scan,
-  url,
-  next,
-}: {
-  scan: Scan;
-  url: string;
-  next: () => void;
-}) {
+export default function Analysis({ scan, url }: { scan: Scan; url: string }) {
   const [i, setIndex] = useState(0);
   const { summary: s, source, modules } = scan;
   return (
     <section className="stack">
-      <div className="bar">
-        <h1>Investigation results</h1>
-        <button className="primary" onClick={next}>
-          Continue to restore <ArrowRight />
-        </button>
-      </div>
       <div className="panel stack assessment">
-        <h3>
-          <ScanSearch />
-          AI origin assessment
-        </h3>
-        <h2>{s.assessment}</h2>
-        <p>{s.reason}</p>
-        <small>{s.warning}</small>
         <details>
           <summary>Experimental classifier · {s.detector}</summary>
           {s.scores ? (
@@ -155,15 +134,6 @@ export default function Analysis({
       <div className="pair">
         <Defects summary={s} />
         <Provenance summary={s} />
-      </div>
-      <div className="bar">
-        <button className="outlineBtn" onClick={() => downloadRecord(scan)}>
-          <Download />
-          Download findings
-        </button>
-        <button className="primary" onClick={next}>
-          Continue to restore <ArrowRight />
-        </button>
       </div>
     </section>
   );

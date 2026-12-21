@@ -11,6 +11,7 @@ class Scan(Strict):
     sigma: float = Field(1.2, ge=0.3, le=5)
     kernel: Literal[3, 5, 7, 9, 11, 15, 21] = 7
     verify_google: bool = False
+    auto_restore: bool = False
 
 
 Percent = Annotated[int, Field(ge=0, le=100)]

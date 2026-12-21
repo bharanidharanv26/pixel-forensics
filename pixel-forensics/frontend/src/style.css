@@ -64,8 +64,7 @@ svg {
 h1,
 h2,
 h3,
-.logo,
-.five strong {
+.logo {
   font-family: "Manrope Variable", sans-serif;
   font-weight: 750;
   letter-spacing: -0.035em;
@@ -171,7 +170,7 @@ header {
 header .bar {
   height: 78px;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr auto;
 }
 .logo {
   font-size: 21px;
@@ -202,45 +201,6 @@ header .bar {
     0 8px #847afb,
     8px 8px #c1bdff;
 }
-nav,
-nav button,
-nav b {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-nav {
-  gap: 18px;
-}
-nav button,
-nav button:disabled {
-  color: #8991a6;
-  opacity: 1;
-  font-size: 14px;
-  gap: 10px;
-}
-nav button[aria-current] {
-  color: #d4d1ff;
-}
-nav b {
-  border: 1px solid #3a3f50;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 50%;
-  width: 26px;
-  height: 26px;
-}
-nav [aria-current] b {
-  background: #7063ed;
-  color: white;
-  border-color: #9188f6;
-  box-shadow: 0 0 16px #7360ff33;
-}
-nav span {
-  height: 1px;
-  background: #34394b;
-  width: 56px;
-}
 .help {
   justify-self: end;
   color: #c4c9d8;
@@ -257,6 +217,7 @@ dialog::backdrop {
 }
 .hero {
   display: grid;
+  min-height: min(820px, calc(100dvh - 90px));
   grid-template-columns: 0.85fr 1.15fr;
   align-items: center;
   gap: 7%;
@@ -273,7 +234,7 @@ dialog::backdrop {
   text-transform: uppercase;
 }
 .intro h1 {
-  font-size: clamp(54px, 5.6vw, 81px);
+  font-size: clamp(46px, 4.7vw, 67px);
   letter-spacing: -0.065em;
   line-height: 1.04;
   margin: 20px 0 19px;
@@ -485,55 +446,16 @@ figcaption:last-child .row {
   border-radius: 50%;
   box-shadow: 0 2px 12px #0004;
 }
-.examples {
-  padding: 32px 0 64px;
-  border-top: 1px solid #272a38;
-}
-.examples h2 {
-  font-size: 22px;
-  margin-bottom: 22px;
-}
 .five {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 13px;
-}
-.examples button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  padding: 21px 18px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: #131620;
-  font-weight: 400;
-}
-.examples .bar {
-  width: 100%;
-  margin-bottom: 7px;
-  color: #727b96;
-  font-size: 12px;
-}
-.examples svg {
-  width: 23px;
-  height: 23px;
-}
-.five strong {
-  font-size: 16px;
-  letter-spacing: -0.02em;
-}
-.five p {
-  font-size: 13px;
-  line-height: 1.55;
-  color: #aab2c6;
 }
 .five button:hover,
 .tabs button:enabled:hover {
   background: #1c2032;
   border-color: #545879;
 }
-.examples button[aria-pressed="true"],
 .tabs button[aria-pressed="true"] {
   background: #22223e;
   border-color: #726cc5;
@@ -542,6 +464,69 @@ figcaption:last-child .row {
 
 .work {
   padding: 28px 0 64px;
+}
+.quick {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: stretch;
+  gap: 22px;
+}
+.quick .assessment {
+  margin: 0;
+  padding: clamp(20px, 2.2vw, 32px);
+  justify-content: center;
+  gap: 15px;
+}
+.quick h1 {
+  font-size: clamp(28px, 2.6vw, 36px);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+}
+.explanation {
+  display: grid;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff1a;
+  overflow-wrap: anywhere;
+}
+.explanation dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.explanation dt svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.explanation dd {
+  color: #c8cede;
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 4px 0 0 24px;
+}
+.quick .actions {
+  gap: 9px;
+}
+.quick .viewer:not(.expanded) {
+  --height: clamp(360px, 53vh, 580px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.quick .viewer:not(.expanded) .panes {
+  margin-block: auto;
+}
+.quickTools {
+  margin-bottom: 24px;
+  justify-content: flex-start;
+  gap: 24px;
+}
+.quickTools button:last-child {
+  margin-left: auto;
+  color: var(--accent);
 }
 .filename {
   flex-wrap: nowrap;
@@ -812,9 +797,6 @@ input[type="range"] {
   .five {
     gap: 8px;
   }
-  .examples button {
-    padding: 15px 12px;
-  }
   .five.tabs {
     display: flex;
     flex-wrap: wrap;
@@ -853,10 +835,6 @@ input[type="range"] {
     justify-content: center;
     text-align: center;
   }
-  .examples {
-    max-width: 580px;
-    margin: auto;
-  }
   .five {
     grid-template-columns: 1fr 1fr;
     gap: 12px;
@@ -868,6 +846,7 @@ input[type="range"] {
     display: none;
   }
   .studio,
+  .quick,
   .pair,
   .pending {
     grid-template-columns: minmax(0, 1fr);
@@ -882,11 +861,11 @@ input[type="range"] {
   .work .panel {
     padding: 17px;
   }
-  nav {
-    gap: 10px;
+  .quick .viewer:not(.expanded) {
+    --height: clamp(205px, 60vw, 380px);
   }
-  nav span {
-    width: 30px;
+  .quickTools button:last-child {
+    margin-left: 0;
   }
 }
 @media (max-width: 660px) {
@@ -898,13 +877,6 @@ input[type="range"] {
     grid-template-columns: 1fr auto;
     gap: 16px;
     padding: 16px 0;
-  }
-  nav {
-    grid-row: 2;
-    grid-column: 1/-1;
-    padding-top: 13px;
-    border-top: 1px solid #202431;
-    gap: 18px;
   }
   .logo {
     font-size: 19px;
@@ -920,7 +892,7 @@ input[type="range"] {
     padding: 34px 0;
   }
   .intro h1 {
-    font-size: clamp(45px, 13vw, 60px);
+    font-size: clamp(35px, 11.5vw, 60px);
     margin: 15px 0;
   }
   .intro p {
@@ -972,12 +944,6 @@ input[type="range"] {
   }
   .split span:last-child {
     right: 7px;
-  }
-  .five strong {
-    font-size: 14px;
-  }
-  .five p {
-    font-size: 12px;
   }
   .work {
     padding-top: 18px;
