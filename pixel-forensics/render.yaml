@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: pixel-forensics
+    runtime: docker
+    plan: pro
+    dockerContext: .
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ENABLE_DETECTOR
+        value: "0"

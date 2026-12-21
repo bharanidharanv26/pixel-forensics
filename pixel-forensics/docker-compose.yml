@@ -1,0 +1,15 @@
+name: pixel-forensics
+services:
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      ENABLE_DIFFUSION: "1"
+      ENABLE_DETECTOR: ${ENABLE_DETECTOR:-0}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 4s
+      retries: 5
