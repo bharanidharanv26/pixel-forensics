@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  ArrowRight, Blend, Brush, Check, CircleHelp, Download, FileText,
+  ArrowRight, Blend, Brush, Check, CircleHelp, Download, FileText, History,
   Info, Layers, LoaderCircle, Map, RefreshCcw, ScanLine, ScanSearch,
   Sparkles, Trash2, Undo2, WandSparkles
 } from 'lucide-react'
@@ -22,14 +22,22 @@ export const describe = item => `${item.width} × ${item.height} px  ·  ${size(
 
 const regions = tiles => tiles.flatMap((n,i) => n >= 95 ? [positions[i]] : [])
 
+function Explanation({item}) {
+  return <div className="explanation">
+    <h3>Why this result?</h3>
+    <p>{item.reason}</p>
+    {item.action?.startsWith('Lensora:') && <span className="edited-note"><History/>Edited in Lensora</span>}
+  </div>
+}
+
 export function Detection({item, heat, setHeat, report}) {
-  const {scores,tiles,label,reason,kind} = item
+  const {scores,tiles,label,kind} = item
   const flagged = regions(tiles)
   const Icon = kind==='low' ? ScanSearch : ['declared','synthetic'].includes(kind) ? Sparkles : CircleHelp
   return <div className={'detect body '+kind}>
     <div className="outcome" role="status">
       <h2><Icon/>{label}</h2>
-      <p>{reason}</p>
+      <Explanation item={item}/>
     </div>
     <div className="scores">
       <h3>AI detection scores</h3>
@@ -110,6 +118,7 @@ export function Report({item}) {
   }
   return <div className="report">
     <h3>{item.file.name}</h3><p>{describe(item)}</p>
+    <Explanation item={item}/>
     <dl>{[
       ['Verdict',label],['Smaug AI score',pct(scores.Smaug)],['Detectra AI score',pct(scores.Detectra)],
       ['Possible AI source',source ? `${source} · ${via}` : 'Unknown'],['Recorded action',action || 'None found'],

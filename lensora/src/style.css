@@ -112,7 +112,11 @@ h2{font-size:19px;line-height:1.35;letter-spacing:-.55px}
 .outcome h2{display:flex;align-items:center;gap:7px;line-height:1.28;color:var(--tone-text);font-size:20px}
 .outcome h2 svg{width:23px;height:23px}
 .outcome p,.body p,.guide p,.report p,.history p{font-size:14px;line-height:1.55}
-.outcome p{margin-top:8px}
+.explanation{margin-top:14px}
+.explanation h3{font-size:14px;letter-spacing:-.2px}
+.explanation p{margin-top:4px;color:var(--label)}
+.edited-note{display:inline-flex;align-items:center;gap:6px;margin-top:10px;color:var(--muted);font-size:12.5px;font-weight:540}
+.edited-note svg{width:15px;height:15px}
 .scores{padding-block:15px 19px;border-top:1px solid var(--border)}
 .scores h3{font-size:15px}
 .scores>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin-top:12px;font-size:13px;color:var(--label)}

@@ -116,3 +116,25 @@ def test_no_model_needed_to_edit(monkeypatch):
     monkeypatch.setattr(server,"classify",lambda _: pytest.fail("Unexpected inference"))
     d = client.post("/api/analyze",files={"file":photo()},data={"scan":"false"}).json()
     assert "preview" in d and "scores" not in d
+
+
+def test_lensora_edit_keeps_the_scan_result():
+    meta = dict(source=None,action="Lensora: humanise")
+    scores = {"Detectra":22.3, "Smaug":.04}
+    kind,label,why = analysis.verdict(meta,scores,[0]*9,(1200,900))
+    assert (kind,label) == ("unknown","Inconclusive")
+    assert "none of the 9 areas" in why and "original" in why
+    kind,_,why = analysis.verdict(meta,{"Detectra":91,"Smaug":97},[0]*8+[99],(1200,900))
+    assert kind == "synthetic" and "bottom right" in why
+
+
+def test_camera_explanation_requires_camera_and_low_scores():
+    meta = dict(source=None,action=None,camera="Example camera")
+    _,label,why = analysis.verdict(meta,{"Detectra":2,"Smaug":4},[],(320,320))
+    assert label == "Likely a camera photo" and "camera model" in why
+    assert "areas" not in why
+    _,label,why = analysis.verdict(meta,{"Detectra":92,"Smaug":4},[],(320,320))
+    assert label == "The checks disagree" and "Detectra" in why
+    meta["camera"] = ""
+    _,label,why = analysis.verdict(meta,{"Detectra":2,"Smaug":4},[],(320,320))
+    assert "camera" not in label and "can’t prove" in why

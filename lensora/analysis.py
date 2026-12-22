@@ -168,29 +168,54 @@ def classify(image):
     return {"scores":scores,"tiles":tiles}
 
 
+def region_hint(tiles):
+    """Describe the strongest crop without guessing what it contains."""
+    if not tiles or max(tiles) < 95:
+        return ""
+    positions = ("top left", "top center", "top right", "middle left", "center",
+                 "middle right", "bottom left", "bottom center", "bottom right")
+    if tiles.count(max(tiles)) > 1:
+        return " Several areas showed strong signs of AI."
+    return f" The strongest signs were in the {positions[tiles.index(max(tiles))]}."
+
+
 def verdict(meta, scores, tiles, size):
-    """Provenance, pixel scores and edit hints describe different things."""
+    """Explain the evidence for this copy separately from its editing history."""
     if meta["action"] == "AI composite":
-        return "edited", "AI edits declared", "The file records a mix of AI and other content. Check its credentials."
+        return "edited", "AI edits recorded", "The file says AI was used to change part of this image. The rest could be a photo."
     if meta["action"] == "AI generation":
-        return "declared", "AI generation declared", "The file identifies AI generation. Check the credential status in the report."
-    if meta["action"] and meta["action"].startswith("Lensora:"):
-        return "edited", "Edited in Lensora", "This copy records an edit. Scan the original to check how it was made."
+        return "declared", "AI generation recorded", "The file’s own history says AI created the image."
     if None in scores.values():
-        return "unknown", "Analysis incomplete", "A detector is unavailable. Run setup to check the model files."
-    if min(size) < 192 or max(size) > 4*min(size):
-        return "unknown", "Inconclusive", "This image is too small or unusually shaped for reliable detection."
+        return "unknown", "Analysis incomplete", "We couldn’t run both checks, so we can’t tell how this image was made."
+    if min(size) < 192:
+        return "unknown", "Inconclusive", "This image is too small to check fine details. Try a larger copy."
+    if max(size) > 4*min(size):
+        return "unknown", "Inconclusive", "This image is so wide or tall that the checks cover too little of it."
     low, high = sorted(scores.values())
+    hint = region_hint(tiles)
     if low >= 50 and high >= 85:
-        return "synthetic", "Likely AI-generated", "Both detectors found patterns associated with generated images."
+        reason = "Both checks found patterns common in AI images."
+        if meta["source"]:
+            reason += f" The file also mentions {meta['source']}."
+        else:
+            reason += hint or " At least one check found a strong match."
+        return "synthetic", "Likely AI-generated", reason
     if low >= 50:
-        return "mixed", "Possible AI generation", "Both scores lean toward AI, but the evidence is limited."
+        return "mixed", "Possibly AI-generated", "Both checks found some signs of AI, but neither found a strong match." + hint
     if meta["source"]:
-        return "edited", "AI tool mentioned", "The file names an AI tool. This may indicate editing or generation."
+        return "edited", "AI tool mentioned", f"The file mentions {meta['source']}. It doesn’t say whether AI made the whole image or just edited it."
     if high >= 50:
-        return "mixed", "Mixed AI signals", "The evidence is uneven. Check the scores and the original file."
-    if any(t >= 95 for t in tiles):
-        return "edited", "Review possible edits", "Some regions have strong AI signals. Inspect the heatmap."
+        stronger = max(scores, key=scores.get)
+        return "mixed", "The checks disagree", f"{stronger} found signs of AI. The other check didn’t find enough to agree."
+    if hint:
+        return "edited", "Possible AI edits", "Parts of the image look more like AI than the picture as a whole." + hint
+    edited = (meta["action"] or "").startswith("Lensora:")
+    if high <= 15 and meta.get("camera") and not edited:
+        return "low", "Likely a camera photo", "The file lists a camera model, and both checks found very few signs of AI."
+    reason = "Neither check found strong signs of AI"
+    if tiles:
+        reason += f", and none of the {len(tiles)} areas stood out"
+    reason += ". Edits can hide clues about the original." if edited else ". This alone can’t prove it’s a real photo."
     if high <= 15:
-        return "low", "Low AI signal", "Both scores are low. This cannot confirm a photo is genuine."
-    return "unknown", "Inconclusive", "There is too little evidence to determine how this image was made."
+        return "low", "Few signs of AI", reason
+    return "unknown", "Inconclusive", reason
