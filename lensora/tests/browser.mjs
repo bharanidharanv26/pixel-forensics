@@ -1,0 +1,94 @@
+import {chromium, webkit} from 'playwright'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+
+const target = process.env.STUDIO_URL || 'http://127.0.0.1:8080/'
+for (const engine of [chromium,webkit]){
+  const mobile = engine===webkit
+  const browser = await engine.launch(mobile ? {} : {channel:process.env.CHROME_CHANNEL || 'chrome'})
+  try {
+    const page = await browser.newPage({viewport:{width:mobile?390:1366,height:mobile?844:768},
+      isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce',acceptDownloads:true})
+    const errors = []
+    page.on('pageerror', e=>errors.push(e.message))
+    page.setDefaultTimeout(60000)
+    const button = name=>page.getByRole('button',{name,exact:true})
+    const click = name=>button(name).click()
+    await page.goto(target)
+    await page.waitForSelector('.gauge')
+    assert.match(await page.locator('.gauge').innerText(), /99\.9%/)
+    await page.evaluate(()=>document.fonts.ready)
+    for (const width of mobile?[320,375,430,768,390]:[910,1024,1280,1440,1366]){
+      await page.setViewportSize({width,height:mobile?844:768})
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+    }
+    if (!mobile) {
+      await click('Open on phone')
+      await button('Enable phone access').waitFor()
+      await click('Close')
+    }
+    await click('Dark mode')
+    await click('Light mode')
+    await click('How it works')
+    await click('Close')
+    await click('Expand image')
+    await click('Zoom in')
+    assert.equal(await button('Reset zoom').innerText(),'125%')
+    await click('Reset zoom')
+    await click('Exit fullscreen')
+    await page.getByRole('switch').click()
+    await page.locator('canvas').waitFor()
+    await page.getByRole('switch').click()
+    await click('View full report')
+    const report = page.waitForEvent('download')
+    await click('Download report (.json)')
+    assert.equal(Object.keys(JSON.parse(await fs.readFile(await (await report).path(),'utf8')).cropScoresPercent).length,9)
+    await click('Close')
+    await click('Remove image')
+    const input = page.locator('input[type=file]')
+    await input.setInputFiles({name:'invalid.jpg',mimeType:'image/jpeg',buffer:Buffer.from('bad file')})
+    await page.getByRole('alert').waitFor()
+    await input.setInputFiles(`public/samples/${mobile?'portrait':'alpine-lake'}.jpg`)
+    await page.locator('.outcome').waitFor()
+    assert.doesNotMatch(await page.locator('.outcome').innerText(), /No model score/)
+    const action = mobile ? 'Humanise':'Restore'
+    await click(action)
+    if (mobile) {
+      await page.locator('.range input').last().press('End')
+    } else {
+      await click('Remove an object')
+      const area = page.locator('.brush')
+      const pos = await area.boundingBox()
+      await page.mouse.move(pos.x+.3*pos.width,pos.y+.74*pos.height)
+      await page.mouse.down()
+      await page.mouse.move(pos.x+.44*pos.width,pos.y+.74*pos.height,{steps:12})
+      await page.mouse.up()
+      assert.equal(await button('Undo stroke').isEnabled(),true)
+      await click('Finish brushing')
+    }
+    await click(action+' image')
+    await page.locator('.result').waitFor()
+    if(mobile) assert.match(await page.locator('.result').innerText(),/applied to 1 face/)
+    const divider = page.getByLabel('Before and after')
+    await divider.press('ArrowRight')
+    assert.equal(await divider.inputValue(),'51')
+    const rect = await divider.boundingBox()
+    const position = {x:rect.width*.25,y:rect.height*.5}
+    if (mobile) await divider.tap({position})
+    else await divider.click({position})
+    assert(Math.abs(+await divider.inputValue()-25)<4)
+    const download = page.waitForEvent('download')
+    await click('Download PNG')
+    const png = await fs.readFile(await (await download).path())
+    assert.equal(png.readUInt32BE(16),1800)
+    assert.equal(png.readUInt32BE(20),1125)
+    assert(png.includes(Buffer.from(mobile?'with face restoration':'with inpainting')))
+    await click('Adjust again')
+    await click('Detect')
+    await click('History')
+    await click('Clear history')
+    await click('Close')
+    assert.deepEqual(errors,[])
+    console.log(`${engine.name()} ${action} workflow passed`)
+  } finally {await browser.close()}
+}
