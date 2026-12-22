@@ -1,5 +1,6 @@
 # Pixel Forensics
 
+
 Upload an image, investigate possible traces of AI generation or editing, and correct visible defects on a separate copy. The two phases work without registration, a database or a job queue.
 
 ![Direct upload and interactive analysis sample](docs/landing.png)
