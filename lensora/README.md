@@ -1,71 +1,41 @@
 # Lensora
 
-Lensora is a local image studio for desktop and mobile browsers. The host computer runs all models on its CPU. No API keys, cloud inference, database or sign-in are needed.
+Double-click **Start Lensora.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). All models run locally on the host CPU. **The Detectra model is licensed for noncommercial use only.**
 
-## Open the studio
+For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.js 22.12+ with npm and curl. Double-click **setup.cmd**. Setup installs Python 3.12, downloads and verifies about 760 MB of models, and builds the website. The Git repository excludes generated files and models.
 
-On the configured Windows computer, double-click **Start Lensora.cmd** or open [http://127.0.0.1:8080](http://127.0.0.1:8080) if it is already running. Keep the server running while you work. The first analysis loads the classifier and can take several seconds.
+**Phone:** Connect both devices to trusted home Wi-Fi. In the desktop header choose **Open on phone → Enable phone access**. Scan the QR code and upload from your phone. Keep the host running. Access lasts up to an hour or until turned off in the same dialog. Anyone with the code can use this server. HTTP traffic is unencrypted; avoid public Wi-Fi. A firewall or router may block the connection.
 
-**Phone:** On a trusted home Wi‑Fi network, select **Open on phone → Enable phone access** in the desktop header. Scan the code with your phone's camera. Your phone gets its own session; upload a photo directly from the phone. Return to **Open on phone** to turn access off. Closing the dialog leaves access enabled for up to one hour. Stopping the server ends access.
+## Tools
 
-Phone mode opens an additional local port, with a random access code and a temporary browser cookie. Anyone with the QR code can use the server. Local HTTP is unencrypted. Avoid public networks and never share or publish the code. Wi‑Fi client isolation, a VPN or a firewall may prevent a connection. No firewall rules are changed by Lensora. The project is intended for personal local use; it has no public deployment or multi-user account system.
+Choose a tool before uploading, dropping, pasting or trying a sample. Use a still JPEG, PNG, WebP, HEIC/HEIF or AVIF, up to 25 MiB and 25 megapixels, 32–12,000 pixels per side.
 
-## Workflow
+- **Detect AI** shows two separate model scores. A likely AI verdict requires both scores at or above 50% and at least one at 85% or above. Low scores cannot establish authenticity. Compression, edits, screenshots, illustrations and new generators can mislead both detectors.
+- **Heatmap** uses nine overlapping Detectra crops for images at least 384 pixels on each side. Scores at or above 95% flag areas for review. They cannot prove where edits were made.
+- **Full report** shows camera, software and AI source hints from metadata and embedded C2PA claims. These can be missing or misleading. Check validation status before relying on claims. The JSON report can include sensitive metadata.
+- **Restore** adjusts detail, color and lighting. **Humanise** adjusts color intensity, lighting, local contrast and grain. Both editors offer face reconstruction for up to three faces and a brush to remove objects. Turn other sliders to zero for brush-only edits. Reconstructed details can change identity or differ from the original. Exact recovery requires the original or editing history.
+- **Compare** by dragging the divider. Save your edited PNG before switching tools. Keep the original for its embedded credentials, color profile and metadata. The 8-bit output contains a Lensora software tag.
 
-1. Choose **Upload image**, drag a file in, paste an image, or try a sample. Supported still formats: JPEG, PNG, WebP, HEIC/HEIF and AVIF. Limits: 25 MiB, 25 megapixels, 32–12,000 pixels per side. The initial lake report is a precomputed analysis of the bundled JPEG. Uploading any image, including a copy of that JPEG, runs fresh inference.
-2. In **Detect**, check the displayed model estimate, turn on the regional heatmap, and open **View full report** to inspect evidence or download JSON.
-3. In **Restore**, tune detail, lighting and color. In **Humanise**, tune texture, lighting and saturation. Both tools offer optional face reconstruction and a brush for removing objects. Use a small selection that includes the whole object and its shadow. Set the other sliders to zero to limit the edit to the mask.
-4. Apply the edit, then slide the divider to compare. **Download PNG** saves the edited pixels at the original oriented dimensions. **Adjust again** reuses the original. Changing tabs or selecting another photo discards the current edit. Save your result first.
-5. **History** contains up to eight recent inputs in the current tab. Reload to clear the session. The server accepts the input again on each edit, may use temporary multipart files, and does not keep a photo library.
+History holds up to eight recent inputs in this browser tab and clears on refresh. Uploads may use temporary server files. Images are sent again to the host when applying edits. No cloud inference service is used.
 
-## How to interpret the results
+## Models
 
-- **Detection** uses the [Ateeqq SigLIP classifier](https://huggingface.co/Ateeqq/ai-vs-human-image-detector) and averages its original and horizontally flipped scores. These are uncalibrated model estimates. The model card reports overfitting concerns. False positives and missed AI edits are possible. The app displays an inconclusive verdict for uncertain or conflicting views, small inputs, and strong disagreement with the median crop score. No independent accuracy benchmark is claimed.
-- **Regional review** scores nine overlapping half-width, half-height crops, blends them into a heatmap, and flags scores of 80% or higher. This is a heuristic for review, with no pixel-level proof of manipulation. Crops are disabled below 192 pixels on either side. The classifier inspects a preview capped at 2,048 pixels on its longest side.
-- **Source identification** looks for known generator or workflow names in metadata and embedded C2PA claims. Examples include OpenAI/DALL·E, Gemini, Midjourney, Stable Diffusion, Firefly and Leonardo AI. Metadata is editable, often missing and sometimes mentions a tool only in a prompt. No vendor watermark service is queried. The report lists C2PA validation separately. Camera and software fields may be sensitive.
-- **Restoration** combines edge-aware smoothing, sharpening, tonal and chroma adjustments, optional [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) face detection and [GFPGAN](https://github.com/TencentARC/GFPGAN) reconstruction for up to three faces. The brush uses [LaMa](https://huggingface.co/Carve/LaMa-ONNX) inpainting. Inferred features or backgrounds may differ from the original. Exact recovery requires the original or recoverable edit history.
-- **Humanisation** softens highlights, reduces intense chroma and adds detail and fine grain. Optional reconstruction can change identity or introduce artifacts. No detector result is guaranteed. Outputs are 8-bit PNGs with a Lensora software tag; keep the original for its credentials, metadata, color profile and higher bit depth.
+- [Smaug by Abacus.AI](https://huggingface.co/abacusai/Smaug-AI-Image-Detector), [quantized ONNX conversion by 21amd21](https://huggingface.co/21amd21/smaug-ai-image-detector-web), Apache-2.0. Uses a 528 px center crop. When Detectra scores at least 85% and Smaug scores below 50%, Lensora averages Smaug logits from three crops along the long side.
+- [Detectra OpenFake by s-gehring](https://huggingface.co/s-gehring/detectra-openfake), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Uses normalized 384 px center crops with published Platt scaling. With elevated scores it can repeat at two larger scales and retain the highest reading. Detectra v3 by TensorFold. Community Forensics by Jeongsoo Park and Andrew Owens. [OpenFake](https://arxiv.org/abs/2509.09495) by Victor Livernoche, Akshatha Arodi, Andreea Musulan, Zachary Yang, Adam Salvail, Gaétan Marceau Caron, Jean-François Godbout and Reihaneh Rabbany. The checkpoint is unmodified. Improved using Qwen: training included synthetic data from Qwen-Image 2.1 and 2.1 Turbo.
+- [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), [GFPGAN](https://github.com/TencentARC/GFPGAN) via [FaceFusion](https://huggingface.co/facefusion/models-3.0.0), and [LaMa](https://huggingface.co/Carve/LaMa-ONNX). See `download.py` for checksums.
 
-## Fresh installation
+The [lake](https://images.unsplash.com/photo-1501785888041-af3ef285b470) and [portrait](https://images.unsplash.com/photo-1526510747491-58f928ec870f) samples are cropped and resized under the [Unsplash License](https://unsplash.com/license). UI: Inter and Lucide icons.
 
-Use Node.js 22.12+ or 24+, npm, `curl` and [uv](https://docs.astral.sh/uv/). On Windows run **setup.cmd**, then **Start Lensora.cmd**. Setup downloads Python dependencies and approximately 920 MB of verified model files. Allow several GB of free disk space. Generated files, environments and weights are ignored by Git.
+## Development
 
-For Linux, from the `lensora` directory:
+Run from this directory. `npm ci` restores build and browser-test dependencies. After frontend changes rebuild with `npm run build`. Restart the local server after backend changes. Use a single worker.
 
-```sh
-uv venv --python 3.12
-uv pip install --python .venv/bin/python -r requirements.txt --torch-backend cpu
-.venv/bin/python download.py
-npm ci
-npm run build
-.venv/bin/python -m uvicorn server:app --host 127.0.0.1 --port 8080 --no-proxy-headers --no-access-log
-```
-
-For development, run `npm run dev` alongside the API. Rebuild with `npm run build` after frontend edits. Restart the server after Python changes. Use one server worker; processing is serialized to bound model memory.
-
-## Tests
-
-From this directory with the Python environment activated:
+With the Python environment activated, the studio running and Google Chrome installed:
 
 ```sh
+uv pip install pytest==9.2.0 httpx==0.29.0
 python -m pytest -q
-```
-
-With the built app running at port 8080 and Google Chrome installed:
-
-```sh
+npm ci
 npx playwright install webkit
 npm test
 ```
-
-The tests exercise image decoding, metadata, access control, error paths, PNG exports, layout at phone and desktop widths, upload, analysis, the report, brush removal, face refinement, comparison and downloads. Mobile tests use Playwright WebKit emulation. Physical phone and router behavior depend on your network.
-
-## Credits
-
-Model URLs and SHA-256 checksums are in `download.py`. GFPGAN 1.4 uses the [FaceFusion ONNX conversion](https://huggingface.co/facefusion/models-3.0.0). Check upstream licenses and training-data terms before distributing weights or offering a commercial service. UI: Inter and Lucide icons. Sample photos are cropped and resized from Unsplash under the [Unsplash License](https://unsplash.com/license):
-[lake](https://images.unsplash.com/photo-1501785888041-af3ef285b470),
-[portrait](https://images.unsplash.com/photo-1526510747491-58f928ec870f),
-[city](https://images.unsplash.com/photo-1519608487953-e999c86e7455),
-[pug](https://images.unsplash.com/photo-1517849845537-4d257902454a),
-[road](https://images.unsplash.com/photo-1500530855697-b586d89ba3ee),
-[night sky](https://images.unsplash.com/photo-1519681393784-d120267933ba).

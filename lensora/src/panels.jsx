@@ -1,12 +1,14 @@
 import React from 'react'
 import {
-  ArrowRight, BadgeCheck, Blend, Brush, Check, CircleHelp, Cpu, Download, FileText,
+  ArrowRight, Blend, Brush, Check, CircleHelp, Download, FileText,
   Info, Layers, LoaderCircle, Map, RefreshCcw, ScanLine, ScanSearch,
   Sparkles, Trash2, Undo2, WandSparkles
 } from 'lucide-react'
 
 export const tabs = [
-  ['detect', ScanLine, 'Detect'], ['restore', WandSparkles, 'Restore'], ['humanise', Sparkles, 'Humanise']
+  ['detect', ScanLine, 'Detect AI', 'Check for AI generation and edits'],
+  ['restore', WandSparkles, 'Restore', 'Repair faces and remove objects'],
+  ['humanise', Sparkles, 'Humanise', 'Refine texture, light and color']
 ]
 
 export const defaults = {
@@ -18,42 +20,28 @@ const pct = n => n == null ? 'Unavailable' : n < .05 ? '<0.1%' : n >= 99.95 ? '>
 const size = n => n < 1048576 ? `${Math.ceil(n/1024)} KB` : `${(n/1048576).toFixed(1)} MB`
 export const describe = item => `${item.width} × ${item.height} px  ·  ${size(item.file.size)}`
 
-function summary(item) {
-  const {ai, source, action, uncertain, tiles} = item
-  const flagged = tiles.flatMap((n,i) => n >= 80 ? [positions[i]] : [])
-  const mixed = action === 'AI composite' || action?.startsWith('Lensora:')
-  const conflict = ai < 50 && (source || action)
-  if (ai == null) return {label:'No model score', text:'Check the detector installation. File evidence is still available.', flagged}
-  if (mixed || conflict) return {label:'Review edits', text:'The file contains editing or AI-related metadata. See the report for details.', flagged}
-  if (uncertain) return {label:'Inconclusive', text:'There is too little consistent evidence to classify this image.', flagged}
-  if (ai >= 50) return {label:'Likely AI-generated', text:'The model found patterns common in generated images.', flagged, kind:'synthetic'}
-  return {label:'Likely real', text:'This image shows few signs of AI generation.', flagged, kind:'real'}
-}
+const regions = tiles => tiles.flatMap((n,i) => n >= 95 ? [positions[i]] : [])
 
 export function Detection({item, heat, setHeat, report}) {
-  const {ai, tiles} = item
-  const {label, text, flagged, kind} = summary(item)
-  const score = ai == null ? null : Math.max(ai,100-ai)
-  const Icon = kind === 'real' ? BadgeCheck : kind ? Sparkles : CircleHelp
-  return <div className={'detect body '+(kind || 'mixed')}>
-    <div className="outcome">
-      <div className="gauge">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <circle cx="60" cy="60" r="54" />
-          <circle cx="60" cy="60" r="54" pathLength="100" strokeDasharray={`${score ?? 0} 100`} />
-        </svg>
-        <strong>{ai == null ? '—' : pct(score)}</strong>
-        <small>{ai == null ? 'No score' : ai > 50 ? 'AI-generated' : 'Real image'}</small>
-      </div>
-      <div>
-        <h2><Icon size={23}/>{label}</h2>
-        <p>{text}</p>
-      </div>
+  const {scores,tiles,label,reason,kind} = item
+  const flagged = regions(tiles)
+  const Icon = kind==='low' ? ScanSearch : ['declared','synthetic'].includes(kind) ? Sparkles : CircleHelp
+  return <div className={'detect body '+kind}>
+    <div className="outcome" role="status">
+      <h2><Icon/>{label}</h2>
+      <p>{reason}</p>
+    </div>
+    <div className="scores">
+      <h3>AI detection scores</h3>
+      {Object.entries(scores).map(([name,value])=>
+        <div key={name}><span>{name}</span><b>{pct(value)}</b>
+          <div className="meter"><div style={{width:`${value || 0}%`}}/></div>
+        </div>)}
+      <small>Model estimates only. Higher scores suggest AI.</small>
     </div>
     <div className="findings">
-      <div><Cpu/><span>{ai > 50 ? 'Real image' : 'AI-generated'}</span><b>{pct(ai == null ? null : ai > 50 ? 100-ai : ai)}</b></div>
       <div><Layers/><span>Possible AI source</span><b>{item.source || 'Unknown'}</b></div>
-      <div><ScanSearch/><span>Potential edits</span><b>{!tiles.length ? 'Unavailable' : flagged.length ? `${flagged.length} of 9 regions` : 'None flagged'}</b></div>
+      <div><ScanSearch/><span>Flagged regions</span><b>{tiles.length ? `${flagged.length} of 9` : 'Unavailable'}</b></div>
     </div>
     <button className="heat" role="switch" aria-checked={heat} disabled={!tiles.length} onClick={()=>setHeat(!heat)}>
       <Map/><span>Show heatmap</span><i className="toggle"/>
@@ -105,12 +93,12 @@ export function Editor({mode, settings, update, brush, setBrush, strokes, change
 }
 
 export function Report({item}) {
-  const {label, flagged} = summary(item)
-  const {ai, source, via, action, credentials, software, camera, tiles, views} = item
+  const {label,reason,scores,source,via,action,credentials,software,camera,tiles} = item
+  const flagged = regions(tiles)
   function save(){
     const blob = new Blob([JSON.stringify({
-      file:item.file.name, size:describe(item), verdict:label, model:'Ateeqq/ai-vs-human-image-detector',
-      aiScorePercent:ai, originalAndFlippedScores:views, possibleSource:source, via, action,
+      file:item.file.name, size:describe(item), verdict:label, reason,
+      aiScoresPercent:scores, possibleSource:source, via, action,
       credentials, software, camera, cropScoresPercent:Object.fromEntries(tiles.map((n,i)=>[positions[i],n])),
       caveat:'Experimental model estimates. Scores and crop flags cannot prove origin or edits. File metadata can be changed.'
     },null,2)],{type:'application/json'})
@@ -123,17 +111,17 @@ export function Report({item}) {
   return <div className="report">
     <h3>{item.file.name}</h3><p>{describe(item)}</p>
     <dl>{[
-      ['Verdict',label],['AI-generated score',pct(ai)],['Real image score',pct(ai == null ? null : 100-ai)],
+      ['Verdict',label],['Smaug AI score',pct(scores.Smaug)],['Detectra AI score',pct(scores.Detectra)],
       ['Possible AI source',source ? `${source} · ${via}` : 'Unknown'],['Recorded action',action || 'None found'],
       ['Content Credentials (C2PA)',credentials],['Camera',camera || 'Unknown'],['Software',software || 'Unknown']
     ].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <h3>Regional analysis</h3>
     {tiles.length ? <>
-      <div className="regions">{tiles.map((n,i)=><span key={i} className={n>=80?'hot':''}>{positions[i]}<b>{pct(n)}</b></span>)}</div>
-      <p>{flagged.length ? `Review: ${flagged.join(', ')}.` : 'No regions reached the review threshold.'} The heatmap blends nine overlapping crops. Scores of 80% or more flag AI-like patterns. They can’t confirm where an edit occurred.</p>
-    </> : <p>Regional analysis needs a working detector and at least 192 pixels on each side.</p>}
+      <div className="regions">{tiles.map((n,i)=><span key={i} className={n>=95?'hot':''}>{positions[i]}<b>{pct(n)}</b></span>)}</div>
+      <p>{flagged.length ? `Review: ${flagged.join(', ')}.` : 'No regions reached the review threshold.'} The heatmap blends nine overlapping Detectra crops. Scores of 95% or more flag AI-like patterns. They can’t confirm where an edit occurred.</p>
+    </> : <p>Regional analysis needs a working detector and at least 384 pixels on each side.</p>}
     <h3>How to read this result</h3>
-    <p>Lensora averages the AI scores for the original and mirrored image{views.length ? ` (${views.map(pct).join(' and ')})` : ''} using Ateeqq’s experimental SigLIP classifier. The scores are uncalibrated and can be wrong, especially for artwork, compressed photos and new generators.</p>
+    <p>Smaug and Detectra check the center of the photo. Lensora can recheck other scales or other parts of the frame when scores are elevated or disagree. “Likely AI-generated” requires both scores to reach 50% and one to reach 85%. Edits, screenshots, compression and new generators can mislead both models.</p>
     <p>Source hints come from embedded metadata and credentials. Metadata can be missing or forged. A valid credential alone does not establish that the scene is real.</p>
     <button className="primary wide" onClick={save}><Download/>Download report (.json)</button>
   </div>

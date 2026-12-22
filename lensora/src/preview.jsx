@@ -1,5 +1,5 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {ChevronsLeftRight, FileImage, ImageUp, Maximize2, Minimize2, Minus, Plus, Trash2} from 'lucide-react'
+import {ChevronsLeftRight, FileImage, Maximize2, Minimize2, Minus, Plus, Trash2} from 'lucide-react'
 import {describe} from './panels'
 
 function geometry(item) {
@@ -90,7 +90,7 @@ function Compare({output}) {
   </>
 }
 
-export function Preview({item, heat, mode, output, busy, brush, strokes, changeStrokes, radius, remove, upload}) {
+export function Preview({item, heat, mode, output, busy, brush, strokes, changeStrokes, radius, remove}) {
   const [zoom,setZoom] = useState(100)
   const [full,setFull] = useState(false)
   const [original,setOriginal] = useState(null)
@@ -158,10 +158,6 @@ export function Preview({item, heat, mode, output, busy, brush, strokes, changeS
             <BrushLayer item={item} strokes={strokes} change={changeStrokes} enabled={brush && !busy} radius={radius}/>}
         </div>}
       </div>
-      {!item && !busy && <button className="empty" onClick={upload}>
-        <ImageUp size={38}/><strong>Choose an image or drop it here</strong>
-        <span>JPG, PNG, WebP, HEIC or AVIF · Up to 25 MB</span>
-      </button>}
       {item && <>
         <span className="glass corner">{output ? 'Before' : heat ? 'AI heatmap' : brush ? 'Brush selection' : item.sample ? 'Sample image' : 'Original'}</span>
         <button className="glass expand" aria-label={full?'Exit fullscreen':'Expand image'} title={full?'Exit fullscreen':'Expand image'} onClick={()=>setFull(!full)}>

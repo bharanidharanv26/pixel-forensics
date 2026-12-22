@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 uv venv --python 3.12 --allow-existing .venv || goto fail
-uv pip install --python .venv\Scripts\python.exe -r requirements.txt --torch-backend cpu || goto fail
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt || goto fail
 .venv\Scripts\python.exe download.py || goto fail
 call npm.cmd ci || goto fail
 call npm.cmd run build || goto fail

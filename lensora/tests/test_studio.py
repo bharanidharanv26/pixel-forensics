@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, PngImagePlugin
 
 import server
+import analysis
 from phone import PhoneAccess
 
 client = TestClient(server.app, headers={"X-Lensora": "studio"})
@@ -74,7 +75,7 @@ def test_phone_gate():
         with httpx.Client(trust_env=False) as guest:
             assert guest.get(local).status_code == 403
             assert guest.get(access.url).status_code == 303
-            assert guest.get(local + "/lensora.svg").status_code == 200
+            assert guest.get(local + "/").status_code == 200
             assert guest.post(local + "/api/phone/status").status_code == 403
             access.stop()
             assert access.server is None
@@ -85,7 +86,33 @@ def test_phone_gate():
 def test_model_unavailable(monkeypatch):
     def unavailable(image):
         raise OSError("missing model")
-    monkeypatch.setattr(server,"classify",unavailable)
+    monkeypatch.setattr(analysis,"smaug",unavailable)
+    monkeypatch.setattr(analysis,"detectra",lambda image: .01)
     data = client.post("/api/analyze",files={"file":photo(tag="Midjourney")}).json()
     assert data["source"] == "Midjourney"
-    assert data["ai"] is None and not data["tiles"]
+    assert data["scores"]["Smaug"] is None and not data["tiles"]
+    assert data["kind"] == "unknown"
+
+
+@pytest.mark.parametrize("left,right,source,action,peak,expected", [
+    (1,1,None,"AI generation",0,"declared"),
+    (1,1,None,"AI composite",0,"edited"),
+    (1,1,"Midjourney",None,0,"edited"),
+    (1,1,None,None,96,"edited"),
+    (97,4,None,None,0,"mixed"),
+    (5,93,None,None,0,"mixed"),
+    (1,1,None,None,0,"low"),
+    (90,91,None,None,0,"synthetic"),
+    (29,32,None,None,0,"unknown")
+])
+def test_evidence_decision(left,right,source,action,peak,expected):
+    meta = dict(source=source,action=action)
+    kind,label,_ = analysis.verdict(meta,{"Detectra":left,"Smaug":right},[peak],(1024,1024))
+    assert kind == expected
+    assert "real" not in label.lower()
+
+
+def test_no_model_needed_to_edit(monkeypatch):
+    monkeypatch.setattr(server,"classify",lambda _: pytest.fail("Unexpected inference"))
+    d = client.post("/api/analyze",files={"file":photo()},data={"scan":"false"}).json()
+    assert "preview" in d and "scores" not in d

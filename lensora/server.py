@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, PngImagePlugin
 from pillow_heif import register_heif_opener
 
-from analysis import classify, evidence
+from analysis import classify, evidence, verdict
 from editing import edit
 from phone import PhoneAccess
 
@@ -52,7 +52,7 @@ def load(upload, scan=False):
     try:
         with Image.open(BytesIO(data), formats=("JPEG","PNG","WEBP","HEIF","AVIF")) as src:
             if min(src.size) < 32 or max(src.size) > 12000 or src.width*src.height > 25_000_000:
-                raise HTTPException(422, "Use an image between 32 and 12,000 pixels per side, up to 25 megapixels.")
+                raise HTTPException(422, "Use an image between 32 and 12,000 pixels per side, up to 25 megapixels. For a large phone photo, export a smaller copy.")
             if getattr(src, "is_animated", False):
                 raise HTTPException(422, "Choose a still image instead of an animation.")
             src.load()
@@ -73,20 +73,21 @@ def phone_access(request: Request, action: Literal["status", "start", "stop"]):
 
 
 @app.post("/api/analyze")
-def analyze(file: UploadFile):
+def analyze(file: UploadFile, scan: bool = Form(True)):
     with work:
-        image, meta = load(file, True)
+        image, meta = load(file, scan)
         w, h = image.size
-        image.thumbnail((2048, 2048))
         rgb = image.convert("RGB")
+        del image
+        analysis = {}
+        if scan:
+            result = classify(rgb)
+            kind, label, reason = verdict(meta, **result, size=(w,h))
+            analysis = dict(**meta, **result, kind=kind, label=label, reason=reason)
+        rgb.thumbnail((2048, 2048))
         buf = BytesIO()
         rgb.save(buf, "JPEG", quality=94)
-        try:
-            scores = classify(rgb)
-        except Exception:
-            log.exception("Classifier unavailable")
-            scores = dict(ai=None, tiles=[], views=[], uncertain=True)
-        return dict(**meta, **scores, width=w, height=h,
+        return dict(**analysis, width=w, height=h,
                     preview="data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode())
 
 
@@ -121,6 +122,7 @@ def process(file: UploadFile, mode: Literal["restore", "humanise"] = Form(),
         return Response(buf.getvalue(), media_type="image/png", headers={"X-Faces": str(count)})
 
 
+app.mount("/samples", StaticFiles(directory=Path(__file__).parent / "public/samples"))
 site = Path(__file__).parent / "dist"
 if site.exists():
     app.mount("/", StaticFiles(directory=site, html=True))
