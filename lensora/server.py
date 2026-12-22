@@ -1,6 +1,5 @@
 import base64
 import logging
-import os
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
@@ -16,7 +15,6 @@ from pillow_heif import register_heif_opener
 from analysis import classify, evidence, verdict
 from editing import edit
 from phone import PhoneAccess
-import truthscan
 
 register_heif_opener()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -74,30 +72,8 @@ def phone_access(request: Request, action: Literal["status", "start", "stop"]):
     return phone.control(request, action)
 
 
-def desktop(request):
-    return (request.client.host in {"127.0.0.1", "::1"} and
-            request.url.hostname in {"127.0.0.1", "localhost", "::1"})
-
-
-@app.post("/api/truthscan")
-def second_opinion(request: Request, file: UploadFile, consent: bool = Form(False)):
-    key = os.environ.get("TRUTHSCAN_API_KEY")
-    if not desktop(request) or not consent or not key:
-        raise HTTPException(403, "A configured desktop and your confirmation are required.")
-    data = file.file.read(10*MB+1)
-    if not 1024 <= len(data) <= 10*MB:
-        raise HTTPException(422, "TruthScan accepts files between 1 KB and 10 MB.")
-    file.file.seek(0)
-    with work:
-        load(file)
-        with Image.open(BytesIO(data)) as src:
-            extension = {"JPEG":"jpg","PNG":"png","WEBP":"webp","HEIF":"heif","AVIF":"avif"}[src.format]
-    mime = "image/jpeg" if extension == "jpg" else "image/" + extension
-    return truthscan.scan(data, extension, mime, key)
-
-
 @app.post("/api/analyze")
-def analyze(request: Request, file: UploadFile, scan: bool = Form(True)):
+def analyze(file: UploadFile, scan: bool = Form(True)):
     with work:
         image, meta = load(file, scan)
         w, h = image.size
@@ -108,7 +84,6 @@ def analyze(request: Request, file: UploadFile, scan: bool = Form(True)):
             result = classify(rgb)
             kind, label, reason = verdict(meta, **result, size=(w,h))
             analysis = dict(**meta, **result, kind=kind, label=label, reason=reason)
-            analysis["canCompare"] = desktop(request) and bool(os.environ.get("TRUTHSCAN_API_KEY"))
         rgb.thumbnail((2048, 2048))
         buf = BytesIO()
         rgb.save(buf, "JPEG", quality=94)

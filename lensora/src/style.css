@@ -116,9 +116,6 @@ h2{font-size:19px;line-height:1.35;letter-spacing:-.55px}
 .explanation{margin-top:14px}
 .explanation h3{font-size:14px;letter-spacing:-.2px}
 .explanation p{margin-top:4px;color:var(--label)}
-.comparison{background:var(--hover);border-radius:10px;padding:12px;overflow-wrap:anywhere;margin-top:12px}
-.opinion{margin-top:10px;min-height:28px}
-.opinion svg{width:16px;height:16px}
 .edited-note{display:inline-flex;align-items:center;gap:6px;margin-top:10px;color:var(--muted);font-size:12.5px;font-weight:540}
 .edited-note svg{width:15px;height:15px}
 .findings{padding:18px 0;border-block:1px solid var(--divider)}

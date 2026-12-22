@@ -84,7 +84,6 @@ function App(){
   const [busy,setBusy] = useState('')
   const [error,setError] = useState('')
   const [drag,setDrag] = useState(false)
-  const [comparing,setComparing] = useState(null)
   const [settings,update] = useState(null)
   const [brush,setBrush] = useState(false)
   const [radius,setRadius] = useState(40)
@@ -147,20 +146,6 @@ function App(){
     return ()=>window.removeEventListener('paste',paste)
   },[mode])
   useEffect(()=>()=>{if(output) URL.revokeObjectURL(output.url)},[output])
-  async function compare(){
-    if(comparing || !item.canCompare) return
-    setModal(null)
-    setComparing(item)
-    let comparison
-    try {
-      const response = await request('truthscan',{file:item.file,consent:true})
-      comparison = await response.json()
-    } catch (err) {comparison = {error:err.message}}
-    const updated = {...item, comparison}
-    setItem(current=>current===item ? updated : current)
-    setHistory(entries=>entries.map(entry=>entry===item ? updated : entry))
-    setComparing(null)
-  }
   async function apply() {
     const id = ++task.current
     setBrush(false)
@@ -245,31 +230,19 @@ function App(){
         <section className="panel card" aria-label="Tool options">
           {busy && (busy.startsWith('Checking') || busy.startsWith('Opening')) ?
             <div className="waiting" role="status"><LoaderCircle className="spin"/>{busy}</div> :
-            mode==='detect' ? <Detection {...{item,heat,comparing}} secondOpinion={()=>setModal('Get a second opinion')} setHeat={v=>{setHeat(v);if(v)reveal()}} report={()=>setModal('Analysis report')}/> :
+            mode==='detect' ? <Detection {...{item,heat}} setHeat={v=>{setHeat(v);if(v)reveal()}} report={()=>setModal('Analysis report')}/> :
             <Editor {...{mode,settings,update,brush,strokes,changeStrokes,radius,setRadius,output,busy,download}}
               setBrush={v=>{setBrush(v);if(v) reveal()}} run={apply} reset={()=>setOutput(null)}/>}
         </section></>}
       </div>
       <footer>
-        <div className="privacy"><ShieldCheck/>Your images stay on this server unless you choose to share them for a second opinion.</div>
+        <div className="privacy"><ShieldCheck/>All image checks and edits run on the computer hosting AI detector.</div>
         <div>© {new Date().getFullYear()} <a href="https://bharanidharanv26.vercel.app/" target="_blank" rel="noopener noreferrer">Bharanidharan</a>. All rights reserved.</div>
       </footer>
     </main>
     {drag && <div className="drag"><ImagePlus/>Drop an image to analyze</div>}
     {modal && <Modal title={modal} close={()=>setModal(null)}>
       {modal==='Open on phone' ? <Phone/> : modal==='How it works' ? <Guide/> : modal==='Analysis report' ? <Report item={item}/> :
-        modal==='Get a second opinion' ? <div className="phone">
-          <p>DeepAI’s image detector uses TruthScan. Its result may differ from the local check.</p>
-          {item.canCompare && item.file.size >= 1024 && item.file.size <= 10*1024*1024 ? <>
-            <p>Sending this image uploads the original file, including any location and camera details, to TruthScan. A successful check uses your account credits.</p>
-            <button className="primary wide" onClick={compare}>Send image to TruthScan</button>
-            <button className="text wide" onClick={()=>setModal(null)}>Keep image local</button>
-          </> : <>
-            <p>{item.canCompare ? 'The TruthScan API accepts images from 1 KB to 10 MB.' : 'Automatic comparison requires a TruthScan API key on the host computer.'}</p>
-            <p>You can open DeepAI in a new tab and choose what to upload there. We won’t send your image.</p>
-            <a className="soft wide" href="https://deepai.org/ai-image-detector" target="_blank" rel="noopener noreferrer">Open DeepAI detector<ArrowRight/></a>
-          </>}
-        </div> :
         <div className="history">
           <p>{history.length?'Recent images in this tab. Refreshing clears your history.':'No recent images. Upload a photo or try a sample to add it here.'}</p>
           {history.map((it,i)=><button key={i} onClick={()=>{show(it,it.tab);reveal()}}>

@@ -10,6 +10,11 @@ for (const engine of [chromium,webkit]){
     const page = await browser.newPage({viewport:{width:mobile?390:1366,height:mobile?844:768},
       isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce',acceptDownloads:true})
     const errors = []
+    const external = []
+    page.on('request',req=>{
+      const url = new URL(req.url())
+      if (['http:','https:'].includes(url.protocol) && url.origin!==new URL(target).origin) external.push(url.origin)
+    })
     page.on('pageerror', e=>errors.push(e.message))
     page.setDefaultTimeout(60000)
     const button = name=>page.getByRole('button',{name,exact:true})
@@ -38,17 +43,6 @@ for (const engine of [chromium,webkit]){
     await click('Light mode')
     await click('How it works')
     await click('Close')
-    let comparisons = 0
-    await page.route('**/api/truthscan',route=>{
-      comparisons++
-      return route.fulfill({json:{label:'Likely a real photo',reason:'Example explanation.'}})
-    })
-    // The desktop exercises a configured provider. WebKit uses the local server directly.
-    if (!mobile) await page.route('**/api/analyze',async route=>{
-      const response = await route.fetch()
-      const json = await response.json()
-      await route.fulfill({response,json:{...json,canCompare:true}})
-    },{times:1})
     await click('Try a sample')
     await page.locator('.findings').waitFor()
     assert.doesNotMatch(await page.locator('.detect').innerText(),/Smaug|Detectra|%|Inconclusive/)
@@ -57,20 +51,7 @@ for (const engine of [chromium,webkit]){
     const explanation = await page.locator('.outcome .explanation p').innerText()
     assert(explanation.length > 20)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),page.viewportSize().width)
-    await click('Get a second opinion')
-    const manual = mobile && await page.locator('dialog a').isVisible()
-    if (manual) {
-      assert.equal(await page.locator('dialog a').getAttribute('href'),'https://deepai.org/ai-image-detector')
-      await click('Close')
-    } else {
-      await click('Keep image local')
-      assert.equal(comparisons,0)
-      await click('Get a second opinion')
-      await click('Send image to TruthScan')
-      await page.locator('.outcome .comparison').waitFor()
-      assert.match(await page.locator('.outcome .comparison').innerText(),/Example explanation/)
-    }
-    assert.equal(comparisons,manual?0:1)
+    assert.equal(await page.locator('.outcome button, .detect a').count(),0)
     await click('Expand image')
     await click('Zoom in')
     assert.equal(await button('Reset zoom').innerText(),'125%')
@@ -90,7 +71,6 @@ for (const engine of [chromium,webkit]){
     const data = JSON.parse(await fs.readFile(await (await report).path(),'utf8'))
     assert.equal(Object.keys(data.cropScoresPercent).length,9)
     assert.equal(data.reason,explanation)
-    assert.equal(data.truthScan?.reason,comparisons?'Example explanation.':undefined)
     await click('Close')
     await click('Remove image')
     const input = page.locator('input[type=file]')
@@ -138,6 +118,7 @@ for (const engine of [chromium,webkit]){
     await click('Clear history')
     await click('Close')
     assert.deepEqual(errors,[])
+    assert.deepEqual(external,[])
     console.log(`${engine.name()} ${action} workflow passed`)
   } finally {await browser.close()}
 }

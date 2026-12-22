@@ -30,7 +30,7 @@ function Explanation({item}) {
   </div>
 }
 
-export function Detection({item, heat, setHeat, report, secondOpinion, comparing}) {
+export function Detection({item, heat, setHeat, report}) {
   const {tiles,label,kind,camera,source,action} = item
   const flagged = regions(tiles)
   const photo = kind==='photo' || kind==='lean-photo'
@@ -42,14 +42,6 @@ export function Detection({item, heat, setHeat, report, secondOpinion, comparing
     <div className="outcome" role="status">
       <h2><span><Icon/></span>{label}</h2>
       <Explanation item={item}/>
-      {item.comparison?.label && <div className="explanation comparison" aria-live="polite">
-        <h3>TruthScan: {item.comparison.label}</h3>
-        <p>{item.comparison.reason}</p>
-      </div>}
-      {item.comparison?.error && <p className="comparison">{item.comparison.error}</p>}
-      {!item.comparison?.label && <button className="text opinion" disabled={!!comparing} onClick={secondOpinion}>
-        {comparing===item ? <><LoaderCircle className="spin"/>Checking with TruthScan…</> : <>Get a second opinion<ArrowRight/></>}
-      </button>}
     </div>
     <div className="findings">
       <h3>What we found</h3>
@@ -116,7 +108,6 @@ export function Report({item}) {
   function save(){
     const blob = new Blob([JSON.stringify({
       file:item.file.name, size:describe(item), verdict:label, reason,
-      truthScan:item.comparison?.label ? item.comparison : undefined,
       aiScoresPercent:scores, possibleSource:source, via, action,
       credentials, software, camera, cropScoresPercent:Object.fromEntries(tiles.map((n,i)=>[positions[i],n])),
       caveat:'Experimental model estimates. Scores and crop flags cannot prove origin or edits. File metadata can be changed.'
@@ -130,7 +121,6 @@ export function Report({item}) {
   return <div className="report">
     <h3>{item.file.name}</h3><p>{describe(item)}</p>
     <Explanation item={item}/>
-    {item.comparison?.label && <><h3>TruthScan: {item.comparison.label}</h3><p>{item.comparison.reason}</p></>}
     <dl>{[
       ['Verdict',label],
       ['Possible AI source',source ? `${source} · ${via}` : 'Unknown'],['Recorded action',action || 'None found'],
@@ -161,6 +151,6 @@ export function Guide() {
     [WandSparkles,'Restore a photo','Tune detail, lighting and color. Use face restoration carefully: it can invent features. Brush over objects to reconstruct the background. Exact recovery needs the original file or editing history.'],
     [Sparkles,'Humanise an image','Adjust texture, lighting and color for a more natural look. This can’t establish authenticity or guarantee any detection result.'],
     [Blend,'Compare and save','Drag the divider to inspect changes. Download a full-resolution PNG copy. Keep your original for its metadata and credentials.'],
-    [Info,'Session privacy','Checks and edits run on this computer by default. History holds up to eight images in this tab until cleared or refreshed. Temporary server files may be used. Only a confirmed TruthScan comparison sends the original file to an external service.']
+    [Info,'Session privacy','The computer hosting AI detector processes your images locally. No photos are sent to external services. History holds up to eight images in this tab until cleared or refreshed. Temporary files may be used during processing.']
   ].map(([Icon,title,desc])=><section key={title}><Icon/><div><h3>{title}</h3><p>{desc}</p></div></section>)}</div>
 }

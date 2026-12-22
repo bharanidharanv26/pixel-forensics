@@ -1,4 +1,5 @@
 from io import BytesIO
+import socket
 
 import httpx
 import numpy as np
@@ -9,7 +10,6 @@ from PIL import Image, PngImagePlugin
 
 import server
 import analysis
-import truthscan
 from phone import PhoneAccess
 
 client = TestClient(server.app, headers={"X-Lensora": "studio"})
@@ -48,45 +48,19 @@ def test_bad_files():
     assert client.post("/api/edit",files={"file":photo()},data={"mode":"restore","detail":120,"face":0,"lighting":30,"color":30}).status_code == 422
 
 
-def test_truthscan_requires_local_consent_and_key(monkeypatch):
-    local = TestClient(server.app,base_url="http://localhost",client=("127.0.0.1",5000),
-                       headers={"X-Lensora":"studio"})
-    data = photo("JPEG")
-    sent = []
-    monkeypatch.setattr(truthscan,"scan",lambda *args: sent.append(args) or {"label":"Test"})
-    monkeypatch.delenv("TRUTHSCAN_API_KEY",raising=False)
-    def ask(studio,confirm=True):
-        return studio.post("/api/truthscan",files={"file":("private.png",data)},data={"consent":confirm})
-    assert ask(local).status_code == 403
-    monkeypatch.setenv("TRUTHSCAN_API_KEY","test-only")
-    assert ask(local,False).status_code == 403
-    assert ask(client).status_code == 403
-    assert not sent
-    assert ask(local).json() == {"label":"Test"}
-    assert sent == [(data,"jpg","image/jpeg","test-only")]
-
-
-def test_truthscan_uses_final_verdict_and_separates_credentials():
-    def respond(req):
-        if req.url.path == "/get-presigned-url":
-            assert req.headers["apikey"] == "test-only"
-            assert req.url.params["file_name"] == "image.jpg"
-            return httpx.Response(200,json={"presigned_url":"https://nyc3.digitaloceanspaces.com/test",
-                                            "file_path":"uploads/test"})
-        assert "apikey" not in req.headers
-        if req.method == "PUT":
-            assert req.content == b"sample" and req.headers["x-amz-acl"] == "private"
-            return httpx.Response(200)
-        if req.url.path == "/detect":
-            assert b"test-only" in req.content
-            return httpx.Response(200,json={"id":"test-job","status":"pending"})
-        assert req.url.path == "/query" and b"test-only" not in req.content
-        return httpx.Response(200,json={"status":"done","result":3,"result_details":{
-            "final_result":"AI Edited","analysis_results":{"detailedReasoning":"Example explanation."}}})
-    with httpx.Client(transport=httpx.MockTransport(respond)) as api:
-        assert truthscan.compare(api,b"sample","jpg","image/jpeg","test-only") == {
-            "label":"Likely edited with AI","reason":"Example explanation."}
-    assert truthscan.interpretation({"confidence":95})["label"] == "Hard to tell"
+def test_detection_runs_offline(monkeypatch):
+    connect = socket.socket.connect
+    def offline(sock,address):
+        if sock.family in (socket.AF_INET,socket.AF_INET6) and address[0] not in ("127.0.0.1","::1"):
+            pytest.fail("Image analysis attempted an external connection")
+        return connect(sock,address)
+    monkeypatch.setattr(socket.socket,"connect",offline)
+    with (analysis.ROOT.parent / "public/samples/alpine-lake.jpg").open("rb") as sample:
+        response = client.post("/api/analyze",files={"file":sample})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["reason"] and result["kind"] == "photo"
+    assert len(result["tiles"]) == 9
 
 
 @pytest.mark.parametrize("mode",["restore","humanise"])

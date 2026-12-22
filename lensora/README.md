@@ -1,6 +1,6 @@
 # AI detector
 
-Double-click **Start AI detector.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). Default checks and edits run locally on the host CPU. **The Detectra model is licensed for noncommercial use only.**
+Double-click **Start AI detector.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). All checks and edits run locally on the host CPU. After setup, image processing needs no internet connection or API keys. **The Detectra model is licensed for noncommercial use only.**
 
 For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.js 22.12+ with npm and curl. Double-click **setup.cmd**. Setup installs Python 3.12, downloads and verifies about 760 MB of models, and builds the website. The Git repository excludes generated files and models.
 
@@ -18,12 +18,6 @@ Choose a tool before uploading, dropping, pasting or trying a sample. Use a stil
 - **Compare** by dragging the divider. Save your edited PNG before switching tools. Keep the original for its embedded credentials, color profile and metadata. The 8-bit output contains an AI detector software tag.
 
 History holds up to eight recent inputs in this browser tab and clears on refresh. Uploads may use temporary server files. Images are sent again to the host when applying edits.
-
-## Optional second opinion
-
-[DeepAI](https://deepai.org/ai-image-detector) identifies TruthScan as its provider. **Get a second opinion** lets you open DeepAI separately without transferring the image. To compare inside the desktop app, set `TRUTHSCAN_API_KEY` in the host's environment using a key from [your TruthScan account](https://truthscan.com/account), then restart the server. Keep the key out of source control and browser code.
-
-**Send image to TruthScan** shares the original file (1 KB–10 MB), including embedded metadata, with TruthScan and its storage provider. Only use images you have permission to share. Successful checks consume credits. A timeout can occur after submission; check the account before retrying. The result and available explanation appear separately from the local analysis. The [documented API](https://truthscan.com/api-documentation/image.md) uses the final classification, which can include edits. Results may differ from DeepAI’s website.
 
 ## Models
 
