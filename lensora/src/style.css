@@ -104,30 +104,32 @@ h1{font-size:36px;line-height:1.22;letter-spacing:-1.45px;font-weight:690}
 .example span{position:absolute;bottom:21px;left:22px;border-radius:10px;background:#11172cab;backdrop-filter:blur(9px);color:white;font-weight:565;display:flex;align-items:center;gap:12px;padding:11px 16px;border:1px solid #fff4}
 .body{padding:0 26px 25px;flex:1}
 .detect{--tone-text:var(--accent);justify-content:space-between}
-.low{--tone-text:var(--green-text)}
+.photo,.lean-photo{--tone-text:var(--green-text)}
 .mixed,.unknown,.edited{--tone-text:#ac6700}
 .dark :is(.mixed,.unknown,.edited){--tone-text:#f8bb61}
 .outcome{padding:24px 0 16px}
 h2{font-size:19px;line-height:1.35;letter-spacing:-.55px}
-.outcome h2{display:flex;align-items:center;gap:7px;line-height:1.28;color:var(--tone-text);font-size:20px}
+.outcome h2{display:flex;align-items:center;gap:12px;line-height:1.28;color:var(--tone-text);font-size:22px}
+.outcome h2 span{flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--tone-text) 10%,var(--sheet));width:46px;height:46px;border-radius:14px}
 .outcome h2 svg{width:23px;height:23px}
 .outcome p,.body p,.guide p,.report p,.history p{font-size:14px;line-height:1.55}
 .explanation{margin-top:14px}
 .explanation h3{font-size:14px;letter-spacing:-.2px}
 .explanation p{margin-top:4px;color:var(--label)}
+.comparison{background:var(--hover);border-radius:10px;padding:12px;overflow-wrap:anywhere;margin-top:12px}
+.opinion{margin-top:10px;min-height:28px}
+.opinion svg{width:16px;height:16px}
 .edited-note{display:inline-flex;align-items:center;gap:6px;margin-top:10px;color:var(--muted);font-size:12.5px;font-weight:540}
 .edited-note svg{width:15px;height:15px}
-.scores{padding-block:15px 19px;border-top:1px solid var(--border)}
-.scores h3{font-size:15px}
-.scores>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin-top:12px;font-size:13px;color:var(--label)}
-.meter{grid-column:1/-1;height:7px;background:var(--tint);border-radius:8px;overflow:hidden}
-.meter div{height:100%;background:var(--accent);border-radius:8px}
-.scores small{display:block;margin-top:12px;line-height:1.4}
-.findings{padding:11px 0;border-block:1px solid var(--divider)}
+.findings{padding:18px 0;border-block:1px solid var(--divider)}
+.findings h3{font-size:14px;margin-bottom:6px}
+.findings .result-note{display:flex;align-items:flex-start;gap:9px;padding:12px;margin-top:10px;border-radius:11px;background:var(--hover);font-size:13px;color:var(--label)}
+.result-note svg{margin-top:1px}
 .findings>div,.heat{font-size:14px;color:var(--label);gap:11px;letter-spacing:-.13px}
 .findings>div{min-height:44px}
 .findings svg,.heat svg{color:var(--sub);width:18px;height:18px}
-.findings b{margin-left:auto;text-align:right;font-size:14px;font-weight:590;color:var(--ink);max-width:49%}
+.findings b{margin-left:auto;text-align:right;font-size:14px;font-weight:590;color:var(--ink);max-width:49%;overflow-wrap:anywhere}
+.report summary{font-weight:600;font-size:14px;color:var(--accent);cursor:pointer;margin-top:20px}
 .heat{min-height:68px;text-align:left;justify-content:flex-start;font-weight:480}
 .toggle{margin-left:auto;display:block;background:#d6d9e4;border-radius:16px;width:39px;padding:3px;transition:background .16s}
 .toggle:before{display:block;content:'';width:16px;height:16px;background:white;border-radius:100%;box-shadow:0 1px 3px #0002;transition:transform .16s}

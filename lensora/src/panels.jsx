@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  ArrowRight, Blend, Brush, Check, CircleHelp, Download, FileText, History,
+  ArrowRight, Blend, Brush, Camera, Check, CircleHelp, Download, FileText, History,
   Info, Layers, LoaderCircle, Map, RefreshCcw, ScanLine, ScanSearch,
   Sparkles, Trash2, Undo2, WandSparkles
 } from 'lucide-react'
@@ -30,29 +30,39 @@ function Explanation({item}) {
   </div>
 }
 
-export function Detection({item, heat, setHeat, report}) {
-  const {scores,tiles,label,kind} = item
+export function Detection({item, heat, setHeat, report, secondOpinion, comparing}) {
+  const {tiles,label,kind,camera,source,action} = item
   const flagged = regions(tiles)
-  const Icon = kind==='low' ? ScanSearch : ['declared','synthetic'].includes(kind) ? Sparkles : CircleHelp
+  const photo = kind==='photo' || kind==='lean-photo'
+  const Icon = photo ? Camera : ['declared','synthetic'].includes(kind) ? Sparkles : CircleHelp
+  const history = action==='AI generation' ? 'Made with AI' : action==='AI composite' ? 'Edited with AI' :
+    action?.startsWith('AI detector:') ? 'Edited copy' : source ? 'AI tool listed' : 'No AI record found'
+  const areaSummary = !tiles.length ? 'Not checked' : flagged.length ? `${flagged.length} of ${tiles.length}` : 'None flagged'
   return <div className={'detect body '+kind}>
     <div className="outcome" role="status">
-      <h2><Icon/>{label}</h2>
+      <h2><span><Icon/></span>{label}</h2>
       <Explanation item={item}/>
-    </div>
-    <div className="scores">
-      <h3>AI detection scores</h3>
-      {Object.entries(scores).map(([name,value])=>
-        <div key={name}><span>{name}</span><b>{pct(value)}</b>
-          <div className="meter"><div style={{width:`${value || 0}%`}}/></div>
-        </div>)}
-      <small>Model estimates only. Higher scores suggest AI.</small>
+      {item.comparison?.label && <div className="explanation comparison" aria-live="polite">
+        <h3>TruthScan: {item.comparison.label}</h3>
+        <p>{item.comparison.reason}</p>
+      </div>}
+      {item.comparison?.error && <p className="comparison">{item.comparison.error}</p>}
+      {!item.comparison?.label && <button className="text opinion" disabled={!!comparing} onClick={secondOpinion}>
+        {comparing===item ? <><LoaderCircle className="spin"/>Checking with TruthScan…</> : <>Get a second opinion<ArrowRight/></>}
+      </button>}
     </div>
     <div className="findings">
-      <div><Layers/><span>Possible AI source</span><b>{item.source || 'Unknown'}</b></div>
-      <div><ScanSearch/><span>Flagged regions</span><b>{tiles.length ? `${flagged.length} of 9` : 'Unavailable'}</b></div>
+      <h3>What we found</h3>
+      {source ? <div><Layers/><span>AI tool mentioned</span><b>{source}</b></div> :
+        <div><Camera/><span>Camera model</span><b>{camera || 'Not listed'}</b></div>}
+      <div><FileText/><span>File history</span><b>{history}</b></div>
+      <div><ScanSearch/><span>Areas to review</span><b>{areaSummary}</b></div>
+      <p className="result-note"><Info/>{photo && !camera ?
+        'Sharing apps can remove camera details. Missing details don’t mean a photo was made with AI.' :
+        'This is an estimate. Editing or sharing a photo can hide clues about how it was made.'}</p>
     </div>
     <button className="heat" role="switch" aria-checked={heat} disabled={!tiles.length} onClick={()=>setHeat(!heat)}>
-      <Map/><span>Show heatmap</span><i className="toggle"/>
+      <Map/><span>Show areas on image</span><i className="toggle"/>
     </button>
     <button className="soft wide" onClick={report}><FileText/>View full report<ArrowRight/></button>
   </div>
@@ -106,6 +116,7 @@ export function Report({item}) {
   function save(){
     const blob = new Blob([JSON.stringify({
       file:item.file.name, size:describe(item), verdict:label, reason,
+      truthScan:item.comparison?.label ? item.comparison : undefined,
       aiScoresPercent:scores, possibleSource:source, via, action,
       credentials, software, camera, cropScoresPercent:Object.fromEntries(tiles.map((n,i)=>[positions[i],n])),
       caveat:'Experimental model estimates. Scores and crop flags cannot prove origin or edits. File metadata can be changed.'
@@ -119,29 +130,37 @@ export function Report({item}) {
   return <div className="report">
     <h3>{item.file.name}</h3><p>{describe(item)}</p>
     <Explanation item={item}/>
+    {item.comparison?.label && <><h3>TruthScan: {item.comparison.label}</h3><p>{item.comparison.reason}</p></>}
     <dl>{[
-      ['Verdict',label],['Smaug AI score',pct(scores.Smaug)],['Detectra AI score',pct(scores.Detectra)],
+      ['Verdict',label],
       ['Possible AI source',source ? `${source} · ${via}` : 'Unknown'],['Recorded action',action || 'None found'],
       ['Content Credentials (C2PA)',credentials],['Camera',camera || 'Unknown'],['Software',software || 'Unknown']
     ].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-    <h3>Regional analysis</h3>
-    {tiles.length ? <>
-      <div className="regions">{tiles.map((n,i)=><span key={i} className={n>=95?'hot':''}>{positions[i]}<b>{pct(n)}</b></span>)}</div>
-      <p>{flagged.length ? `Review: ${flagged.join(', ')}.` : 'No regions reached the review threshold.'} The heatmap blends nine overlapping Detectra crops. Scores of 95% or more flag AI-like patterns. They can’t confirm where an edit occurred.</p>
-    </> : <p>Regional analysis needs a working detector and at least 384 pixels on each side.</p>}
-    <h3>How to read this result</h3>
-    <p>Smaug and Detectra check the center of the photo. AI detector can recheck other scales or other parts of the frame when scores are elevated or disagree. “Likely AI-generated” requires both scores to reach 50% and one to reach 85%. Edits, screenshots, compression and new generators can mislead both models.</p>
-    <p>Source hints come from embedded metadata and credentials. Metadata can be missing or forged. A valid credential alone does not establish that the scene is real.</p>
+    <h3>Areas to review</h3>
+    <p>{!tiles.length ? 'We couldn’t check separate areas. This requires at least 384 pixels on each side.' :
+      flagged.length ? `Look at: ${flagged.join(', ').toLowerCase()}. These areas show signs of AI, but that doesn’t prove they were edited.` :
+      'None of the nine areas showed strong signs of AI.'}</p>
+    <p>Camera details and editing history can be missing or changed. Even a clear result is an estimate.</p>
+    <details>
+      <summary>Technical details</summary>
+      <dl>{Object.entries(scores).map(([name,value])=>
+        <div key={name}><dt>{name} AI score</dt><dd>{pct(value)}</dd></div>)}</dl>
+      <p>These scores measure how closely the picture matches patterns each detector learned from AI images. They aren’t probabilities that the image is genuine or fake.</p>
+      {!!tiles.length && <>
+        <div className="regions">{tiles.map((n,i)=><span key={i} className={n>=95?'hot':''}>{positions[i]}<b>{pct(n)}</b></span>)}</div>
+        <p>The map blends nine overlapping Detectra checks. We flag areas that score at least 95%.</p>
+      </>}
+    </details>
     <button className="primary wide" onClick={save}><Download/>Download report (.json)</button>
   </div>
 }
 
 export function Guide() {
   return <div className="guide">{[
-    [ScanLine,'Detect AI','Upload or drop a JPEG, PNG, WebP, HEIC or AVIF up to 25 MB and 25 megapixels. Review model scores, regional signals and any generator names recorded in the file. These estimates can be wrong.'],
+    [ScanLine,'Detect AI','Upload or drop a JPEG, PNG, WebP, HEIC or AVIF up to 25 MB and 25 megapixels. See whether the image looks like a photo or was likely made by AI, why, and which areas to review. These estimates can be wrong.'],
     [WandSparkles,'Restore a photo','Tune detail, lighting and color. Use face restoration carefully: it can invent features. Brush over objects to reconstruct the background. Exact recovery needs the original file or editing history.'],
     [Sparkles,'Humanise an image','Adjust texture, lighting and color for a more natural look. This can’t establish authenticity or guarantee any detection result.'],
     [Blend,'Compare and save','Drag the divider to inspect changes. Download a full-resolution PNG copy. Keep your original for its metadata and credentials.'],
-    [Info,'Session privacy','Processing runs on the computer hosting AI detector. History holds up to eight images in this tab until cleared or refreshed. Temporary server files may be used during processing. No photos are sent to external AI services.']
+    [Info,'Session privacy','Checks and edits run on this computer by default. History holds up to eight images in this tab until cleared or refreshed. Temporary server files may be used. Only a confirmed TruthScan comparison sends the original file to an external service.']
   ].map(([Icon,title,desc])=><section key={title}><Icon/><div><h3>{title}</h3><p>{desc}</p></div></section>)}</div>
 }

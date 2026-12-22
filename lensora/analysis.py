@@ -150,11 +150,14 @@ def classify(image):
         scores["Smaug"] = percent(middle)
     except Exception:
         logging.exception("Smaug unavailable")
-    # Recheck disagreement at other scales. Never average one detector with the other.
+    # Compare views within a detector, keeping the two detectors independent.
     if None not in scores.values() and max(w,h) <= 4*min(w,h):
         d,s = scores["Detectra"],scores["Smaug"]
         try:
-            if d < 95 and max(d,s) >= 50:
+            if 15 < max(d,s) < 50:
+                # Include the edges along the short side before favoring a photo.
+                scores["Detectra"] = max(d, detectra(image,384))
+            elif d < 95 and max(d,s) >= 50:
                 scores["Detectra"] = max(d, detectra(image,576), detectra(image,768))
             if d >= 85 and s < 50:
                 scores["Smaug"] = percent((middle+smaug(image,0)+smaug(image,1))/3)
@@ -169,9 +172,12 @@ def classify(image):
     return {"scores":scores,"tiles":tiles}
 
 
+REGION_THRESHOLD = 95
+
+
 def region_hint(tiles):
     """Describe the strongest crop without guessing what it contains."""
-    if not tiles or max(tiles) < 95:
+    if not tiles or max(tiles) < REGION_THRESHOLD:
         return ""
     positions = ("top left", "top center", "top right", "middle left", "center",
                  "middle right", "bottom left", "bottom center", "bottom right")
@@ -183,40 +189,47 @@ def region_hint(tiles):
 def verdict(meta, scores, tiles, size):
     """Explain the evidence for this copy separately from its editing history."""
     if meta["action"] == "AI composite":
-        return "edited", "AI edits recorded", "The file says AI was used to change part of this image. The rest could be a photo."
+        return "edited", "AI-edited image", "The file says AI changed part of this image. The rest may come from a camera."
     if meta["action"] == "AI generation":
-        return "declared", "AI generation recorded", "The file’s own history says AI created the image."
+        reason = "The file’s history says AI created this image."
+        if all(v is not None and v >= 50 for v in scores.values()):
+            reason += " Both image checks agree."
+        return "declared", "Likely AI-generated", reason
     if None in scores.values():
         return "unknown", "Analysis incomplete", "We couldn’t run both checks, so we can’t tell how this image was made."
     if min(size) < 192:
-        return "unknown", "Inconclusive", "This image is too small to check fine details. Try a larger copy."
+        return "unknown", "Too small to tell", "This image is too small to check fine details. Try a larger copy."
     if max(size) > 4*min(size):
-        return "unknown", "Inconclusive", "This image is so wide or tall that the checks cover too little of it."
+        return "unknown", "Hard to tell", "This image is so wide or tall that the checks cover too little of it."
     low, high = sorted(scores.values())
     hint = region_hint(tiles)
     if low >= 50 and high >= 85:
-        reason = "Both checks found patterns common in AI images."
+        reason = "Both checks found patterns common in AI-generated images."
         if meta["source"]:
             reason += f" The file also mentions {meta['source']}."
+        elif tiles and min(tiles) >= REGION_THRESHOLD:
+            reason += f" All {len(tiles)} areas showed strong signs of AI."
         else:
-            reason += hint or " At least one check found a strong match."
+            reason += hint
         return "synthetic", "Likely AI-generated", reason
     if low >= 50:
-        return "mixed", "Possibly AI-generated", "Both checks found some signs of AI, but neither found a strong match." + hint
+        return "mixed", "Possibly AI-generated", "Both checks lean toward AI, but neither found a strong match in the full image." + hint
     if meta["source"]:
         return "edited", "AI tool mentioned", f"The file mentions {meta['source']}. It doesn’t say whether AI made the whole image or just edited it."
     if high >= 50:
-        stronger = max(scores, key=scores.get)
-        return "mixed", "The checks disagree", f"{stronger} found signs of AI. The other check didn’t find enough to agree."
+        return "mixed", "Hard to tell", "One check leans toward AI and the other toward a real photo." + hint
     if hint:
         return "edited", "Possible AI edits", "Parts of the image look more like AI than the picture as a whole." + hint
-    edited = (meta["action"] or "").startswith("AI detector:")
-    if high <= 15 and meta.get("camera") and not edited:
-        return "low", "Likely a camera photo", "The file lists a camera model, and both checks found very few signs of AI."
-    reason = "Neither check found strong signs of AI"
-    if tiles:
-        reason += f", and none of the {len(tiles)} areas stood out"
-    reason += ". Edits can hide clues about the original." if edited else ". This alone can’t prove it’s a real photo."
-    if high <= 15:
-        return "low", "Few signs of AI", reason
-    return "unknown", "Inconclusive", reason
+    if (meta["action"] or "").startswith("AI detector:"):
+        return "edited", "Edited image", "This copy shows few signs of AI, but editing can hide clues. Check the original photo if you have it."
+
+    # Both checks lean toward a photo. Require a strong vote plus a camera
+    # record or a complete regional check before giving the stronger label.
+    if low <= 15 and high < 40 and (meta.get("camera") or len(tiles) == 9):
+        reason = "Neither check found a strong match with AI-generated images."
+        if meta.get("camera"):
+            reason += " The file also lists the camera model."
+        else:
+            reason += " None of the 9 areas we checked stood out."
+        return "photo", "Likely a real photo", reason
+    return "lean-photo", "Looks like a photo", "Both checks lean toward a photo, but the evidence is limited. A shared or compressed image can lose important clues."

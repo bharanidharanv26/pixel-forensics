@@ -1,6 +1,6 @@
 # AI detector
 
-Double-click **Start AI detector.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). All models run locally on the host CPU. **The Detectra model is licensed for noncommercial use only.**
+Double-click **Start AI detector.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). Default checks and edits run locally on the host CPU. **The Detectra model is licensed for noncommercial use only.**
 
 For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.js 22.12+ with npm and curl. Double-click **setup.cmd**. Setup installs Python 3.12, downloads and verifies about 760 MB of models, and builds the website. The Git repository excludes generated files and models.
 
@@ -10,13 +10,20 @@ For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.j
 
 Choose a tool before uploading, dropping, pasting or trying a sample. Use a still JPEG, PNG, WebP, HEIC/HEIF or AVIF, up to 25 MiB and 25 megapixels, 32–12,000 pixels per side.
 
-- **Detect AI** shows two separate model scores. A likely AI verdict requires both scores at or above 50% and at least one at 85% or above. Low scores cannot establish authenticity. Compression, edits, screenshots, illustrations and new generators can mislead both detectors.
+- **Detect AI** shows a plain-language result and a short reason. Open **View full report → Technical details** for the two detector scores. These scores cannot establish authenticity. Compression, edits, screenshots, illustrations and new generators can mislead both detectors.
+- **How results are chosen:** The app checks for recorded AI generation or edits first. For images without a recorded AI action, “Likely AI-generated” requires both scores at or above 50% and at least one at 85% or above. If the higher initial score is above 15% and below 50%, the app also checks a wider crop. “Likely a real photo” requires both scores below 40%, at least one at or below 15%, and either a camera model or nine checked areas. A known AI tool, a flagged area or a prior edit in this app prevents that verdict. Conflicting results can say “Hard to tell.”
 - **Heatmap** uses nine overlapping Detectra crops for images at least 384 pixels on each side. Scores at or above 95% flag areas for review. They cannot prove where edits were made.
 - **Full report** shows camera, software and AI source hints from metadata and embedded C2PA claims. These can be missing or misleading. Check validation status before relying on claims. The JSON report can include sensitive metadata.
 - **Restore** adjusts detail, color and lighting. **Humanise** adjusts color intensity, lighting, local contrast and grain. Both editors offer face reconstruction for up to three faces and a brush to remove objects. Turn other sliders to zero for brush-only edits. Reconstructed details can change identity or differ from the original. Exact recovery requires the original or editing history.
 - **Compare** by dragging the divider. Save your edited PNG before switching tools. Keep the original for its embedded credentials, color profile and metadata. The 8-bit output contains an AI detector software tag.
 
-History holds up to eight recent inputs in this browser tab and clears on refresh. Uploads may use temporary server files. Images are sent again to the host when applying edits. No cloud inference service is used.
+History holds up to eight recent inputs in this browser tab and clears on refresh. Uploads may use temporary server files. Images are sent again to the host when applying edits.
+
+## Optional second opinion
+
+[DeepAI](https://deepai.org/ai-image-detector) identifies TruthScan as its provider. **Get a second opinion** lets you open DeepAI separately without transferring the image. To compare inside the desktop app, set `TRUTHSCAN_API_KEY` in the host's environment using a key from [your TruthScan account](https://truthscan.com/account), then restart the server. Keep the key out of source control and browser code.
+
+**Send image to TruthScan** shares the original file (1 KB–10 MB), including embedded metadata, with TruthScan and its storage provider. Only use images you have permission to share. Successful checks consume credits. A timeout can occur after submission; check the account before retrying. The result and available explanation appear separately from the local analysis. The [documented API](https://truthscan.com/api-documentation/image.md) uses the final classification, which can include edits. Results may differ from DeepAI’s website.
 
 ## Models
 
