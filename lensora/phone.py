@@ -61,7 +61,7 @@ class PhoneAccess:
             elif secrets.compare_digest(request.cookies.get("lensora", "").encode(), token.encode()):
                 return await app(scope, receive, send)
             else:
-                response = PlainTextResponse("Scan the QR code in Lensora on your computer.", 403)
+                response = PlainTextResponse("Scan the QR code in AI detector on your computer.", 403)
             await response(scope, receive, send)
 
         config = uvicorn.Config(gate, lifespan="off", access_log=False, proxy_headers=False,

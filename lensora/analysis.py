@@ -78,8 +78,9 @@ def evidence(data, image):
         action = "AI composite"
     elif re.search("trainedAlgorithmicMedia", record, re.I):
         action = "AI generation"
-    elif "Lensora:" in software:
-        action = software
+    elif software.startswith(("AI detector:", "Lensora:")):
+        # Preserve the original software tag in the report for older exports.
+        action = software.replace("Lensora:", "AI detector:", 1)
     return dict(source=source, via=origin, credentials=state, software=software, camera=camera, action=action)
 
 
@@ -209,7 +210,7 @@ def verdict(meta, scores, tiles, size):
         return "mixed", "The checks disagree", f"{stronger} found signs of AI. The other check didn’t find enough to agree."
     if hint:
         return "edited", "Possible AI edits", "Parts of the image look more like AI than the picture as a whole." + hint
-    edited = (meta["action"] or "").startswith("Lensora:")
+    edited = (meta["action"] or "").startswith("AI detector:")
     if high <= 15 and meta.get("camera") and not edited:
         return "low", "Likely a camera photo", "The file lists a camera model, and both checks found very few signs of AI."
     reason = "Neither check found strong signs of AI"

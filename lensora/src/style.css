@@ -25,7 +25,7 @@ p,small{color:var(--muted)}
 .top{height:74px;background:var(--sheet);border-bottom:1px solid var(--border)}
 .bar,.tools,nav,.intro,.filebar,.edit-head,.brush-controls,footer,.dialog-inner header,.findings>div{display:flex;align-items:center}
 .bar,nav,nav>*{height:100%}
-.brand{font-size:25px;letter-spacing:-1.18px;font-weight:745;gap:9px}
+.brand{font-size:25px;letter-spacing:-1.18px;font-weight:745;gap:9px;white-space:nowrap}
 .brand img{width:37px;height:37px}
 nav{margin-left:68px;gap:32px}
 nav>*,.guide-btn{color:var(--muted);font-size:14px;font-weight:545;letter-spacing:-.012em}
@@ -135,7 +135,10 @@ h2{font-size:19px;line-height:1.35;letter-spacing:-.55px}
 [aria-checked=true] .toggle:before{transform:translateX(17px)}
 .detect .soft{margin-top:4px}
 .soft svg:last-child{width:17px}
-footer{justify-content:center;gap:7px;color:var(--muted);font-size:12.5px;padding:30px 0 32px}
+footer{flex-direction:column;gap:12px;color:var(--muted);font-size:12.5px;padding:24px 0 28px;text-align:center}
+footer .privacy{display:flex;align-items:center;gap:7px}
+footer a{display:inline;color:var(--accent);font-weight:620;text-underline-offset:3px}
+footer a:hover,footer a:focus-visible{text-decoration:underline}
 footer svg{width:16px;height:16px}
 
 /* Editing and comparison */
@@ -296,7 +299,8 @@ dialog::backdrop{background:#10112d66;backdrop-filter:blur(4px)}
   .example span{bottom:12px;left:12px;font-size:13px;padding:8px 12px}
   .findings>div,.findings b,.heat{font-size:13.5px}
   .dialog-inner{padding-inline:19px}
-  footer{align-items:flex-start;font-size:12px}
+  footer{font-size:12px}
+  footer .privacy{align-items:flex-start;text-align:left}
 }
 @media(max-width:480px){
   .wrap{width:calc(100% - 32px)}

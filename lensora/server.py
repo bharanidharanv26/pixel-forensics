@@ -32,7 +32,7 @@ async def limit(request: Request, call_next):
         if not size.isdigit() or int(size) > LIMIT + 2*MB:
             return JSONResponse({"detail": "Please choose an image under 25 MB."}, 413)
         if request.headers.get("x-lensora") != "studio":
-            return JSONResponse({"detail": "Open the image in Lensora."}, 403)
+            return JSONResponse({"detail": "Open the image in AI detector."}, 403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -115,7 +115,7 @@ def process(file: UploadFile, mode: Literal["restore", "humanise"] = Form(),
             log.exception("Edit failed")
             raise HTTPException(503, "Cannot apply the edit. Check the installed models and retry.")
         info = PngImagePlugin.PngInfo()
-        info.add_text("Software", f"Lensora: {mode}" + (" with inpainting" if mask else "")
+        info.add_text("Software", f"AI detector: {mode}" + (" with inpainting" if mask else "")
                       + (" with face restoration" if count else ""))
         buf = BytesIO()
         result.save(buf, "PNG", pnginfo=info, compress_level=3)

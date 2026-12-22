@@ -57,9 +57,9 @@ def test_png_roundtrip(mode):
                            data={"mode":mode,"detail":80,"face":0,"lighting":60,"color":75})
     assert response.status_code == 200
     result = Image.open(BytesIO(response.content))
-    assert result.info["Software"] == f"Lensora: {mode}"
+    assert result.info["Software"] == f"AI detector: {mode}"
     _, record = server.load(UploadFile(BytesIO(response.content)),True)
-    assert record["action"] == f"Lensora: {mode}"
+    assert record["action"] == f"AI detector: {mode}"
     assert result.size == img.size
     assert result.getchannel("A").getextrema() == (128,128)
     assert not np.array_equal(result,img)
@@ -118,8 +118,9 @@ def test_no_model_needed_to_edit(monkeypatch):
     assert "preview" in d and "scores" not in d
 
 
-def test_lensora_edit_keeps_the_scan_result():
-    meta = dict(source=None,action="Lensora: humanise")
+def test_legacy_edit_keeps_the_scan_result():
+    _, meta = server.load(UploadFile(BytesIO(photo(tag="Lensora: humanise"))),True)
+    assert meta["action"] == "AI detector: humanise"
     scores = {"Detectra":22.3, "Smaug":.04}
     kind,label,why = analysis.verdict(meta,scores,[0]*9,(1200,900))
     assert (kind,label) == ("unknown","Inconclusive")

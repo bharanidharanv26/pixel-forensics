@@ -5,7 +5,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt || goto fai
 .venv\Scripts\python.exe download.py || goto fail
 call npm.cmd ci || goto fail
 call npm.cmd run build || goto fail
-echo Setup complete. Open Start Lensora.cmd to launch.
+echo Setup complete. Open Start AI detector.cmd to launch.
 pause
 exit /b 0
 :fail

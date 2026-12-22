@@ -26,7 +26,7 @@ function Explanation({item}) {
   return <div className="explanation">
     <h3>Why this result?</h3>
     <p>{item.reason}</p>
-    {item.action?.startsWith('Lensora:') && <span className="edited-note"><History/>Edited in Lensora</span>}
+    {item.action?.startsWith('AI detector:') && <span className="edited-note"><History/>Edited in AI detector</span>}
   </div>
 }
 
@@ -112,7 +112,7 @@ export function Report({item}) {
     },null,2)],{type:'application/json'})
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = 'lensora-report.json'
+    link.download = 'ai-detector-report.json'
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }
@@ -130,7 +130,7 @@ export function Report({item}) {
       <p>{flagged.length ? `Review: ${flagged.join(', ')}.` : 'No regions reached the review threshold.'} The heatmap blends nine overlapping Detectra crops. Scores of 95% or more flag AI-like patterns. They can’t confirm where an edit occurred.</p>
     </> : <p>Regional analysis needs a working detector and at least 384 pixels on each side.</p>}
     <h3>How to read this result</h3>
-    <p>Smaug and Detectra check the center of the photo. Lensora can recheck other scales or other parts of the frame when scores are elevated or disagree. “Likely AI-generated” requires both scores to reach 50% and one to reach 85%. Edits, screenshots, compression and new generators can mislead both models.</p>
+    <p>Smaug and Detectra check the center of the photo. AI detector can recheck other scales or other parts of the frame when scores are elevated or disagree. “Likely AI-generated” requires both scores to reach 50% and one to reach 85%. Edits, screenshots, compression and new generators can mislead both models.</p>
     <p>Source hints come from embedded metadata and credentials. Metadata can be missing or forged. A valid credential alone does not establish that the scene is real.</p>
     <button className="primary wide" onClick={save}><Download/>Download report (.json)</button>
   </div>
@@ -142,6 +142,6 @@ export function Guide() {
     [WandSparkles,'Restore a photo','Tune detail, lighting and color. Use face restoration carefully: it can invent features. Brush over objects to reconstruct the background. Exact recovery needs the original file or editing history.'],
     [Sparkles,'Humanise an image','Adjust texture, lighting and color for a more natural look. This can’t establish authenticity or guarantee any detection result.'],
     [Blend,'Compare and save','Drag the divider to inspect changes. Download a full-resolution PNG copy. Keep your original for its metadata and credentials.'],
-    [Info,'Session privacy','Processing runs on the computer hosting Lensora. History holds up to eight images in this tab until cleared or refreshed. Temporary server files may be used during processing. No photos are sent to external AI services.']
+    [Info,'Session privacy','Processing runs on the computer hosting AI detector. History holds up to eight images in this tab until cleared or refreshed. Temporary server files may be used during processing. No photos are sent to external AI services.']
   ].map(([Icon,title,desc])=><section key={title}><Icon/><div><h3>{title}</h3><p>{desc}</p></div></section>)}</div>
 }

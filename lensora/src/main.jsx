@@ -8,10 +8,10 @@ import '@fontsource-variable/inter'
 import './style.css'
 import {defaults, describe, Detection, Editor, Guide, Report, tabs} from './panels'
 import {Preview, maskBlob} from './preview'
-import logo from './lensora.svg'
+import logo from './aperture.svg'
 
 const samplePath = id => `/samples/${id}.jpg`
-const message = 'Lensora could not reach the local server. Check the connection and try again.'
+const message = 'AI detector could not reach the local server. Check the connection and try again.'
 async function request(route, fields) {
   const data = new FormData()
   Object.entries(fields).forEach(([k,v])=>data.append(k,v))
@@ -62,7 +62,7 @@ function Phone(){
     {error ? <><p>{error}</p><button className="soft wide" onClick={()=>control('status')}>Try again</button></> :
       !data ? <LoaderCircle className="spin"/> :
       data.enabled ? <>
-        <p>Scan with your phone’s camera on the same Wi-Fi. Keep this code private and leave Lensora running on your computer.</p>
+        <p>Scan with your phone’s camera on the same Wi-Fi. Keep this code private and leave AI detector running on your computer.</p>
         <img src={data.qr} alt="QR code for private phone access"/>
         <p>Access ends at {new Date(data.expires*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Closing this window leaves access on. If the page won’t open, check your computer’s firewall and Wi-Fi settings.</p>
         <button className="soft wide" onClick={()=>control('stop')}>Turn off phone access</button>
@@ -176,7 +176,7 @@ function App(){
       onChange={e=>{load(e.target.files[0]);e.target.value=''}}/>
     <header className="top">
       <div className="wrap bar">
-        <a className="brand" href="#studio"><img alt="" src={logo}/>Lensora</a>
+        <a className="brand" href="#studio"><img alt="" src={logo}/>AI detector</a>
         <nav>
           <a href="#studio" aria-current="page"><PanelsTopLeft/>Studio</a>
           <button onClick={()=>setModal('History')} disabled={!!busy} aria-label="History"><History/><span>History</span></button>
@@ -235,7 +235,10 @@ function App(){
               setBrush={v=>{setBrush(v);if(v) reveal()}} run={apply} reset={()=>setOutput(null)}/>}
         </section></>}
       </div>
-      <footer><ShieldCheck/>Your images are processed on this server and aren’t saved after your session.</footer>
+      <footer>
+        <div className="privacy"><ShieldCheck/>Your images are processed on this server and aren’t saved after your session.</div>
+        <div>© {new Date().getFullYear()} <a href="https://bharanidharanv26.vercel.app/" target="_blank" rel="noopener noreferrer">Bharanidharan</a>. All rights reserved.</div>
+      </footer>
     </main>
     {drag && <div className="drag"><ImagePlus/>Drop an image to analyze</div>}
     {modal && <Modal title={modal} close={()=>setModal(null)}>
