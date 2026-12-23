@@ -15,8 +15,8 @@ function paint(canvas, strokes, mask) {
     ctx.fillRect(0,0,canvas.width,canvas.height)
   }
   ctx.lineCap = ctx.lineJoin = 'round'
-  ctx.strokeStyle = mask ? 'white' : '#9271ff'
   for (const stroke of strokes) {
+    ctx.strokeStyle = mask ? 'white' : stroke.tool==='portrait' ? '#12b78a' : '#9271ff'
     ctx.lineWidth = stroke.size
     ctx.beginPath()
     const [x,y] = stroke.points[0]
@@ -43,12 +43,12 @@ function BrushLayer({item, strokes, change, enabled, radius}) {
     const bounds = canvas.current.getBoundingClientRect()
     return [(e.clientX-bounds.left)/bounds.width*w,(e.clientY-bounds.top)/bounds.height*h]
   }
-  return <canvas width={w} height={h} ref={canvas} className="layer brush" aria-label="Object removal brush"
+  return <canvas width={w} height={h} ref={canvas} className="layer brush" aria-label={enabled==='portrait'?'Portrait brush':'Object removal brush'}
     style={{pointerEvents:enabled?'auto':'none'}}
     onPointerDown={e=>{
       if (!e.isPrimary || e.button !== 0) return
       canvas.current.setPointerCapture(e.pointerId)
-      drawing.current = {size:radius*2, points:[point(e)]}
+      drawing.current = {tool:enabled,size:radius*2, points:[point(e)]}
       paint(canvas.current,[...strokes,drawing.current],false)
     }}
     onPointerMove={e=>{
@@ -62,22 +62,29 @@ function BrushLayer({item, strokes, change, enabled, radius}) {
     }}/>
 }
 
-function Heatmap({tiles}) {
+function Heatmap({item:{tiles,width,height}}) {
   const canvas = useRef(null)
   useEffect(()=>{
-    // Tile centers lie at 25%, 50%, 75% of each dimension.
     const ctx = canvas.current.getContext('2d')
-    const data = ctx.createImageData(256,256)
-    const mix = (a,b,k) => a + k*(b-a)
-    const coord = n => Math.max(0,Math.min(1.999,n/64-1))
-    for (let y=0;y<256;y++) for (let x=0;x<256;x++) {
-      const u = coord(x), v = coord(y), i = 3*Math.floor(v)+Math.floor(u)
-      const t = mix(mix(tiles[i],tiles[i+1],u%1),mix(tiles[i+3],tiles[i+4],u%1),v%1)/100
-      data.data.set([Math.min(255,48+380*t),140+80*Math.sin(t*Math.PI)-90*t,244*(1-t)+30,80+t*100],(y*256+x)*4)
-    }
-    ctx.putImageData(data,0,0)
-  },[tiles])
-  return <canvas ref={canvas} className="layer" width="256" height="256" aria-label="Regional AI score heatmap"/>
+    ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height)
+    ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/height,0,0)
+    tiles.forEach((value,i)=>{
+      const x = Math.round(width*(1+i%3)/4)-64
+      const y = Math.round(height*(1+Math.floor(i/3))/4)-64
+      const t = value/100
+      const color = `${Math.min(255,48+380*t)},${140+80*Math.sin(t*Math.PI)-90*t},${244*(1-t)+30}`
+      ctx.fillStyle = `rgba(${color},.4)`
+      ctx.fillRect(x,y,128,128)
+      ctx.lineWidth = Math.max(2,Math.max(width,height)/550)
+      ctx.strokeStyle = 'white'
+      ctx.strokeRect(x,y,128,128)
+      ctx.strokeStyle = `rgb(${color})`
+      ctx.strokeRect(x+ctx.lineWidth,y+ctx.lineWidth,128-2*ctx.lineWidth,128-2*ctx.lineWidth)
+    })
+    ctx.resetTransform()
+  },[tiles,width,height])
+  const scale = Math.min(1,2048/Math.max(width,height))
+  return <canvas ref={canvas} className="layer" width={Math.round(width*scale)} height={Math.round(height*scale)} aria-label="Nine checked areas, blue for low AI signal and red for high"/>
 }
 
 function Compare({output}) {
@@ -153,13 +160,13 @@ export function Preview({item, heat, mode, output, busy, brush, strokes, changeS
         onLostPointerCapture={()=>drag.current=null}>
         {item && <div className="plane" style={{width:item.width*scale,height:item.height*scale}}>
           <img className="layer" src={original?.item===item ? original.url : item.preview} draggable="false" alt={item.file.name}/>
-          {heat && <Heatmap tiles={item.tiles}/>}
+          {heat && <Heatmap item={item}/>}
           {output ? <Compare output={output}/> : mode !== 'detect' &&
-            <BrushLayer item={item} strokes={strokes} change={changeStrokes} enabled={brush && !busy} radius={radius}/>}
+            <BrushLayer item={item} strokes={strokes} change={changeStrokes} enabled={!busy && brush} radius={radius}/>}
         </div>}
       </div>
       {item && <>
-        <span className="glass corner">{output ? 'Before' : heat ? 'AI heatmap' : brush ? 'Brush selection' : item.sample ? 'Sample image' : 'Original'}</span>
+        <span className="glass corner">{output ? 'Before' : heat ? 'AI signals' : brush ? 'Brush selection' : item.sample ? 'Sample image' : 'Original'}</span>
         <button className="glass expand" aria-label={full?'Exit fullscreen':'Expand image'} title={full?'Exit fullscreen':'Expand image'} onClick={()=>setFull(!full)}>
           {full ? <Minimize2/> : <Maximize2/>}
         </button>

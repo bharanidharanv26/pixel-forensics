@@ -1,81 +1,56 @@
-"""Local photo corrections, landmark-aligned face repair and masked reconstruction."""
+"""Local photo corrections, selective portrait enhancement and masked reconstruction."""
 import cv2
 import numpy as np
-import onnxruntime as ort
 from PIL import Image
-
-from download import ROOT
 
 cv2.setNumThreads(3)
 
 
-def infer(name, inputs):
-    opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 4
-    opts.enable_cpu_mem_arena = False
-    session = ort.InferenceSession(str(ROOT / f"{name}.onnx"), opts, providers=["CPUExecutionProvider"])
-    return session.run(None, inputs)[0][0].transpose(1, 2, 0)
+def selection(image, mask):
+    alpha = cv2.resize(mask, image.shape[1::-1], interpolation=cv2.INTER_LINEAR)
+    left,top,w,h = cv2.boundingRect(alpha)
+    if not w:
+        raise ValueError("Brush over the area you want to adjust.")
+    pad = max(24, min(200,max(w,h)//2))
+    box = np.s_[max(0,top-pad):top+h+pad,max(0,left-pad):left+w+pad]
+    return image[box],alpha[box]
 
 
 def repair(image, mask):
-    """Provide context around the brush stroke without downsampling the entire photo."""
-    h, w = image.shape[:2]
-    mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
-    x, y, mw, mh = cv2.boundingRect(mask)
-    if not mw or np.count_nonzero(mask) > w * h * .45:
+    """Combine a smooth interior fill with edge detail at the selection boundary."""
+    if np.count_nonzero(mask) > mask.size*.45:
         raise ValueError("Brush a smaller area, covering up to 45% of the photo.")
-    side = max(256, int(1.7 * max(mw, mh)))
-    left = max(0, min(w - side, x + (mw - side)//2))
-    top = max(0, min(h - side, y + (mh - side)//2))
-    region = image[top:top+side, left:left+side]
-    alpha = mask[top:top+side, left:left+side]
-    size = (region.shape[1], region.shape[0])
-    small = cv2.resize(region, (512, 512), interpolation=cv2.INTER_AREA)
-    mark = cv2.resize(alpha, (512, 512), interpolation=cv2.INTER_AREA)
-    mark = cv2.dilate(mark, np.ones((5, 5), np.uint8))
-    result = infer("lama", {"image": small.transpose(2, 0, 1)[None].astype("f")/255,
-                            "mask": (mark > 0)[None, None].astype("f")})
-    patch = cv2.resize(result.clip(0, 255).astype("uint8"), size, interpolation=cv2.INTER_CUBIC)
-    region[alpha > 0] = patch[alpha > 0]
+    region,alpha = selection(image,mask)
+    h,w = alpha.shape
+    scale = min(1,960/max(w,h))
+    small = cv2.resize(region,(max(1,round(w*scale)),max(1,round(h*scale))),interpolation=cv2.INTER_AREA)
+    brush = cv2.resize(alpha,small.shape[1::-1],interpolation=cv2.INTER_AREA)
+    brush = cv2.dilate(brush,np.ones((3,3),np.uint8))
+    if np.all(brush):
+        raise ValueError("Leave more background around the object.")
+    fill = cv2.inpaint(small,brush,4,cv2.INPAINT_NS)
+    distance = cv2.distanceTransform((brush>0).astype("uint8"),cv2.DIST_L2,3)
+    weight = np.exp(-distance/7).astype("f")
+    edge = cv2.inpaint(small,brush,3,cv2.INPAINT_TELEA)
+    fill = cv2.blendLinear(edge,fill,weight,1-weight)
+    patch = cv2.resize(fill,(w,h),interpolation=cv2.INTER_CUBIC)
+    cv2.copyTo(patch,alpha,region)
 
 
-def faces(image, strength):
-    h, w = image.shape[:2]
-    scale = min(1., 900 / max(h, w))
-    thumb = cv2.resize(image, (max(1, round(w*scale)), max(1, round(h*scale))))
-    detector = cv2.FaceDetectorYN.create(str(ROOT / "yunet.onnx"), "", thumb.shape[1::-1], .82)
-    _, found = detector.detect(cv2.cvtColor(thumb, cv2.COLOR_RGB2BGR))
-    if found is None:
-        return 0
-    # FFHQ five-point template used by GFPGAN, in the aligned 512px crop.
-    template = np.array([[192.98,239.95],[318.9,240.19],[256.63,314.02],
-                         [201.26,371.41],[313.09,371.15]], np.float32)
-    count = 0
-    for detection in sorted(found, key=lambda d: -d[2]*d[3])[:3]:
-        if min(detection[2:4])/scale < 48:
-            continue
-        points = detection[4:14].reshape(5, 2) / scale
-        transform, _ = cv2.estimateAffinePartial2D(points, template, method=cv2.LMEDS)
-        if transform is None:
-            continue
-        crop = cv2.warpAffine(image, transform, (512, 512), borderMode=cv2.BORDER_REFLECT)
-        output = infer("gfpgan", {"input": crop.transpose(2, 0, 1)[None].astype("f")/127.5 - 1})
-        restored = ((output+1)*127.5).clip(0, 255).astype("uint8")
-        mask = np.zeros((512, 512), np.float32)
-        cv2.ellipse(mask, (256, 285), (154, 190), 0, 0, 360, strength, -1)
-        mask = cv2.GaussianBlur(mask, (0, 0), 18)
-        inv = cv2.invertAffineTransform(transform)
-        # Limit blending to avoid allocating extra full-resolution float images.
-        x, y, fw, fh = detection[:4] / scale
-        x0, y0 = max(0, int(x-fw*.5)), max(0, int(y-fh*.5))
-        target = image[y0:int(y+fh*1.5), x0:int(x+fw*1.5)]
-        inv[:, 2] -= (x0, y0)
-        size = target.shape[1::-1]
-        alpha = cv2.warpAffine(mask, inv, size)
-        patch = cv2.warpAffine(restored, inv, size)
-        target[:] = cv2.blendLinear(patch, target, alpha, 1-alpha)
-        count += 1
-    return count
+def portrait(image,mask,strength):
+    """Smooth small color variations while sharpening existing contours."""
+    region,alpha = selection(image,mask)
+    feather = cv2.GaussianBlur(alpha,(0,0),3)
+    for start in range(0,len(region),512):
+        end = min(start+512,len(region))
+        lo = max(0,start-10)
+        src = region[lo:end+10]
+        base = cv2.bilateralFilter(src,7,22,3)
+        detail = cv2.addWeighted(base,1.8,cv2.GaussianBlur(base,(0,0),1.6),-.8,0)
+        patch = cv2.addWeighted(detail,.8,src,.2,0)[start-lo:end-lo]
+        amount = np.minimum(feather[start:end],alpha[start:end]).astype("f")*(strength/255)
+        target = region[start:end]
+        target[:] = cv2.blendLinear(patch,target,amount,1-amount)
 
 
 def adjust(rgb, mode, detail, lighting, color):
@@ -115,14 +90,17 @@ def adjust(rgb, mode, detail, lighting, color):
     return cv2.cvtColor(ycc, cv2.COLOR_YCrCb2RGB)
 
 
-def edit(photo, mode, detail, lighting, color, face, mask=None):
+def edit(photo, mode, detail, lighting, color, face, mask=None, portrait_mask=None):
     rgb = np.array(photo.convert("RGB"))
     if mask is not None:
         repair(rgb, mask)
     if detail or lighting or color:
         rgb = adjust(rgb, mode, detail/100, lighting/100, color/100)
-    count = faces(rgb, face/100) if face else 0
+    if face:
+        if portrait_mask is None:
+            raise ValueError("Brush over the face to refine it.")
+        portrait(rgb,portrait_mask,face/100)
     result = Image.fromarray(rgb)
     if "A" in photo.getbands():
         result.putalpha(photo.getchannel("A"))
-    return result, count
+    return result

@@ -119,7 +119,7 @@ function App(){
     const id = ++task.current
     setError('')
     const scan = tab==='detect'
-    setBusy(scan ? 'Checking both AI detectors…' : 'Opening image…')
+    setBusy(scan ? 'Checking image patterns and file history…' : 'Opening image…')
     setModal(null)
     if(window.scrollY>100) document.querySelector('.tabs').scrollIntoView({block:'start'})
     try {
@@ -153,11 +153,14 @@ function App(){
     setError('')
     reveal()
     try {
-      const fields = {...settings,mode,file:item.file}
-      if(strokes.length) fields.mask = await maskBlob(item,strokes)
+      const objects = strokes.filter(s=>s.tool==='remove')
+      const portraits = strokes.filter(s=>s.tool==='portrait')
+      const fields = {...settings,mode,file:item.file,face:portraits.length?settings.face:0}
+      if(objects.length) fields.mask = await maskBlob(item,objects)
+      if(portraits.length) fields.portrait_mask = await maskBlob(item,portraits)
       const res = await request('edit',fields)
       const blob = await res.blob()
-      if (id===task.current) setOutput({url:URL.createObjectURL(blob), faces:+res.headers.get('X-Faces')})
+      if (id===task.current) setOutput({url:URL.createObjectURL(blob), portrait:fields.face>0})
     } catch(err) {
       if(id===task.current) setError(err.message)
     } finally {

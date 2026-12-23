@@ -91,35 +91,40 @@ def analyze(file: UploadFile, scan: bool = Form(True)):
                     preview="data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode())
 
 
+def read_mask(upload):
+    if upload is None:
+        return None
+    try:
+        with Image.open(BytesIO(upload.file.read(2*MB)),formats=["PNG"]) as m:
+            if max(m.size)>2048:
+                raise ValueError
+            return np.asarray(m.convert("L"))
+    except Exception:
+        raise HTTPException(422, "Invalid selection. Clear it and try again.")
+
+
 @app.post("/api/edit")
 def process(file: UploadFile, mode: Literal["restore", "humanise"] = Form(),
             detail: int = Form(ge=0, le=100), lighting: int = Form(ge=0, le=100),
             color: int = Form(ge=0, le=100), face: int = Form(ge=0, le=100),
-            mask: UploadFile | None = None):
+            mask: UploadFile | None = None, portrait_mask: UploadFile | None = None):
     with work:
         photo, _ = load(file)
-        region = None
-        if mask:
-            try:
-                with Image.open(BytesIO(mask.file.read(2*MB)), formats=["PNG"]) as m:
-                    if max(m.size) > 2048:
-                        raise ValueError
-                    region = np.asarray(m.convert("L"))
-            except Exception:
-                raise HTTPException(422, "Invalid selection. Clear it and try again.")
+        region = read_mask(mask)
+        portrait = read_mask(portrait_mask)
         try:
-            result, count = edit(photo, mode, detail, lighting, color, face, region)
+            result = edit(photo, mode, detail, lighting, color, face, region, portrait)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         except Exception:
             log.exception("Edit failed")
-            raise HTTPException(503, "Cannot apply the edit. Check the installed models and retry.")
+            raise HTTPException(503, "Cannot apply the edit. Try a smaller selection.")
         info = PngImagePlugin.PngInfo()
         info.add_text("Software", f"AI detector: {mode}" + (" with inpainting" if mask else "")
-                      + (" with face restoration" if count else ""))
+                      + (" with portrait refinement" if face else ""))
         buf = BytesIO()
         result.save(buf, "PNG", pnginfo=info, compress_level=3)
-        return Response(buf.getvalue(), media_type="image/png", headers={"X-Faces": str(count)})
+        return Response(buf.getvalue(), media_type="image/png")
 
 
 app.mount("/samples", StaticFiles(directory=Path(__file__).parent / "public/samples"))

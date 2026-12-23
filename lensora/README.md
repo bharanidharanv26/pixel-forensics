@@ -1,8 +1,8 @@
 # AI detector
 
-Double-click **Start AI detector.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). All checks and edits run locally on the host CPU. After setup, image processing needs no internet connection or API keys. **The Detectra model is licensed for noncommercial use only.**
+Double-click **Start AI detector.cmd** in Windows. If the server is already running, open [the studio](http://127.0.0.1:8080/). All checks and edits run locally on the host CPU. After setup, image processing needs no internet connection or API keys. The detector is trained from scratch and included as `detector.npz`. See [training, evaluation and limitations](TRAINING.md).
 
-For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.js 22.12+ with npm and curl. Double-click **setup.cmd**. Setup installs Python 3.12, downloads and verifies about 760 MB of models, and builds the website. The Git repository excludes generated files and models.
+For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.js 22.12+ with npm and curl. Double-click **setup.cmd**. Setup installs Python 3.12, installs the libraries and builds the website. No model downloads are needed.
 
 **Phone:** Connect both devices to trusted home Wi-Fi. In the desktop header choose **Open on phone → Enable phone access**. Scan the QR code and upload from your phone. Keep the host running. Access lasts up to an hour or until turned off in the same dialog. Anyone with the code can use this server. HTTP traffic is unencrypted; avoid public Wi-Fi. A firewall or router may block the connection.
 
@@ -10,20 +10,18 @@ For a new Windows installation, install [uv](https://docs.astral.sh/uv/), Node.j
 
 Choose a tool before uploading, dropping, pasting or trying a sample. Use a still JPEG, PNG, WebP, HEIC/HEIF or AVIF, up to 25 MiB and 25 megapixels, 32–12,000 pixels per side.
 
-- **Detect AI** shows a plain-language result and a short reason. Open **View full report → Technical details** for the two detector scores. These scores cannot establish authenticity. Compression, edits, screenshots, illustrations and new generators can mislead both detectors.
-- **How results are chosen:** The app checks for recorded AI generation or edits first. For images without a recorded AI action, “Likely AI-generated” requires both scores at or above 50% and at least one at 85% or above. If the higher initial score is above 15% and below 50%, the app also checks a wider crop. “Likely a real photo” requires both scores below 40%, at least one at or below 15%, and either a camera model or nine checked areas. A known AI tool, a flagged area or a prior edit in this app prevents that verdict. Conflicting results can say “Hard to tell.”
-- **Heatmap** uses nine overlapping Detectra crops for images at least 384 pixels on each side. Scores at or above 95% flag areas for review. They cannot prove where edits were made.
+- **Detect AI** shows a plain-language result and a short reason. The model checks both small details and the whole image. Open **View full report** to see which clues influenced the result. Compression, edits, screenshots, illustrations and new generators can mislead the detector. A score cannot establish authenticity.
+- **Show checked areas** marks nine 128-pixel squares at the original resolution for images at least 384 pixels on each side. Scores at or above 95% flag areas for review. They cannot prove where edits were made.
 - **Full report** shows camera, software and AI source hints from metadata and embedded C2PA claims. These can be missing or misleading. Check validation status before relying on claims. The JSON report can include sensitive metadata.
-- **Restore** adjusts detail, color and lighting. **Humanise** adjusts color intensity, lighting, local contrast and grain. Both editors offer face reconstruction for up to three faces and a brush to remove objects. Turn other sliders to zero for brush-only edits. Reconstructed details can change identity or differ from the original. Exact recovery requires the original or editing history.
+- **Restore** adjusts detail, color and lighting. **Humanise** adjusts color intensity, lighting, local contrast and grain. Use **Refine a face** to brush the area to sharpen in green. Use **Remove an object** to mark small objects in purple. Turn the three global sliders to zero for brush-only edits. Exact recovery requires the original or editing history.
 - **Compare** by dragging the divider. Save your edited PNG before switching tools. Keep the original for its embedded credentials, color profile and metadata. The 8-bit output contains an AI detector software tag.
 
 History holds up to eight recent inputs in this browser tab and clears on refresh. Uploads may use temporary server files. Images are sent again to the host when applying edits.
 
 ## Models
 
-- [Smaug by Abacus.AI](https://huggingface.co/abacusai/Smaug-AI-Image-Detector), [quantized ONNX conversion by 21amd21](https://huggingface.co/21amd21/smaug-ai-image-detector-web), Apache-2.0. Uses a 528 px center crop. When Detectra scores at least 85% and Smaug scores below 50%, AI detector averages Smaug logits from three crops along the long side.
-- [Detectra OpenFake by s-gehring](https://huggingface.co/s-gehring/detectra-openfake), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Uses normalized 384 px center crops with published Platt scaling. With elevated scores it can repeat at two larger scales and retain the highest reading. Detectra v3 by TensorFold. Community Forensics by Jeongsoo Park and Andrew Owens. [OpenFake](https://arxiv.org/abs/2509.09495) by Victor Livernoche, Akshatha Arodi, Andreea Musulan, Zachary Yang, Adam Salvail, Gaétan Marceau Caron, Jean-François Godbout and Reihaneh Rabbany. The checkpoint is unmodified. Improved using Qwen: training included synthetic data from Qwen-Image 2.1 and 2.1 Turbo.
-- [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), [GFPGAN](https://github.com/TencentARC/GFPGAN) via [FaceFusion](https://huggingface.co/facefusion/models-3.0.0), and [LaMa](https://huggingface.co/Carve/LaMa-ONNX). See `download.py` for checksums.
+- **Detection** uses the project's own feature extraction, trained tree ensembles, calibration and NumPy inference. No pretrained detector participates in the score. See `forensics.py` and `analysis.py`.
+- **Editing** uses NumPy and OpenCV operations on the original pixels. The portrait brush smooths color variation and sharpens existing contours. Object removal blends two inpainting methods using distance from the painted boundary. Large or complex patterns may smudge. The brushes replace automatic face reconstruction and generative filling.
 
 The [lake](https://images.unsplash.com/photo-1501785888041-af3ef285b470) and [portrait](https://images.unsplash.com/photo-1526510747491-58f928ec870f) samples are cropped and resized under the [Unsplash License](https://unsplash.com/license). UI: Inter and Lucide icons.
 

@@ -2,7 +2,11 @@
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe goto setup
 if not exist dist\index.html goto setup
-for %%M in (smaug detectra yunet gfpgan lama) do if not exist models\%%M.onnx goto setup
+if not exist detector.npz (
+  echo Missing detector.npz. Restore the trained file from the project.
+  pause
+  exit /b 1
+)
 curl.exe -fsS http://127.0.0.1:8080/ -o NUL 2>NUL
 if not errorlevel 1 (
   start "" http://127.0.0.1:8080/

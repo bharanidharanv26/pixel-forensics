@@ -1,16 +1,12 @@
-from functools import lru_cache
 from io import BytesIO
 import json
 import logging
-import math
 import re
 
 import c2pa
 import numpy as np
-import onnxruntime as ort
-from PIL import Image
 
-from download import ROOT
+from forensics import scan
 
 SOURCES = {
     "OpenAI / DALL·E": r"openai|chatgpt|dall[·. -]?e\b|gpt[- ]image",
@@ -50,9 +46,19 @@ def credentials(data, mime):
 def evidence(data, image):
     state, claims = credentials(data, image.get_format_mimetype())
     exif = image.getexif()
-    camera = str(exif.get(272, ""))[:64]
+    camera = str(exif.get(272, ""))[:64].strip("\0 ")
+    settings = exif.get_ifd(34665)
+    capture = {}
+    for tag,name in ((33434,"Exposure time"),(33437,"Aperture"),(34855,"ISO"),(37386,"Focal length")):
+        try:
+            value = float(settings.get(tag,exif.get(tag)))
+            if 0 < value < 1_000_000:
+                capture[name] = {"Exposure time":f"{value:g} s", "Aperture":f"f/{value:g}",
+                                 "ISO":f"{value:g}", "Focal length":f"{value:g} mm"}[name]
+        except (TypeError,ValueError,ZeroDivisionError,OverflowError):
+            continue
     software = str(exif.get(305) or image.info.get("Software", ""))[:90]
-    texts = [str(exif.get(270, "")), str(exif.get_ifd(34665).get(37510, ""))]
+    texts = [str(exif.get(270, "")), str(settings.get(37510, ""))]
     for key in ("xmp", "XML:com.adobe.xmp", "parameters", "workflow", "prompt", "Description",
                 "comment", "Comment", "CreatorTool", "Author", "generation_data", "invokeai_metadata"):
         value = image.info.get(key)
@@ -81,95 +87,22 @@ def evidence(data, image):
     elif software.startswith(("AI detector:", "Lensora:")):
         # Preserve the original software tag in the report for older exports.
         action = software.replace("Lensora:", "AI detector:", 1)
-    return dict(source=source, via=origin, credentials=state, software=software, camera=camera, action=action)
-
-
-@lru_cache(maxsize=2)
-def detector(name):
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 4
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    return ort.InferenceSession(str(ROOT / f"{name}.onnx"), options, providers=["CPUExecutionProvider"])
-
-
-def center(image, side, size, method):
-    scale = side / min(image.size)
-    w,h = [round(n*scale) for n in image.size]
-    x,y = (w-size)//2, (h-size)//2
-    # Use a source rectangle for extreme panoramas to bound allocations.
-    if max(w,h) > 4096:
-        box = (x/scale, y/scale, (x+size)/scale, (y+size)/scale)
-        return image.resize((size,size), method, box=box)
-    return image.resize((w,h),method).crop((x,y,x+size,y+size))
-
-
-def infer_logit(name, key, pixels):
-    tensor = np.ascontiguousarray(pixels.transpose(2,0,1)[None], dtype=np.float32)
-    logit = detector(name).run(["logits"], {key:tensor})[0].item()
-    if not math.isfinite(logit):
-        raise ValueError("Non-finite detector output")
-    return logit
-
-
-def percent(logit):
-    return round(100/(1+math.exp(-max(-60,logit))),3)
-
-
-def smaug(image, offset=.5):
-    side = max(528, min(576, *image.size))
-    method = Image.Resampling.LANCZOS if min(image.size) > side else Image.Resampling.BICUBIC
-    if offset==.5:
-        crop = center(image, side, 528, method)
-    else:
-        factor = side/min(image.size)
-        w,h = [round(n*factor) for n in image.size]
-        x = int((w-528)*(offset if w>=h else .5))
-        y = int((h-528)*(.5 if w>=h else offset))
-        crop = image.resize((w,h),method).crop((x,y,x+528,y+528))
-    return infer_logit("smaug","pixels",np.float32(crop)/255)
-
-
-def detectra(image, side=440):
-    crop = center(image, side, 384, Image.Resampling.BILINEAR)
-    pixels = (np.float32(crop)/255 - np.float32([.485,.456,.406])) / np.float32([.229,.224,.225])
-    # Published Platt scaling for s-gehring/detectra-openfake.
-    return percent(.552*infer_logit("detectra","pixel_values",pixels)+.1933)
+    return dict(source=source, via=origin, credentials=state, software=software, camera=camera,
+                capture=capture, action=action)
 
 
 def classify(image):
-    """Keep the model scores independent so disagreement is visible."""
-    scores = {"Detectra":None, "Smaug":None}
-    tiles = []
-    w,h = image.size
+    unavailable = dict(scores={"Overall":None},tiles=[],factors={})
+    if min(image.size) < 192 or max(image.size) > 4*min(image.size):
+        return unavailable
     try:
-        scores["Detectra"] = detectra(image)
-    except Exception:
-        logging.exception("Detectra unavailable")
-    try:
-        middle = smaug(image)
-        scores["Smaug"] = percent(middle)
-    except Exception:
-        logging.exception("Smaug unavailable")
-    # Compare views within a detector, keeping the two detectors independent.
-    if None not in scores.values() and max(w,h) <= 4*min(w,h):
-        d,s = scores["Detectra"],scores["Smaug"]
-        try:
-            if 15 < max(d,s) < 50:
-                # Include the edges along the short side before favoring a photo.
-                scores["Detectra"] = max(d, detectra(image,384))
-            elif d < 95 and max(d,s) >= 50:
-                scores["Detectra"] = max(d, detectra(image,576), detectra(image,768))
-            if d >= 85 and s < 50:
-                scores["Smaug"] = percent((middle+smaug(image,0)+smaug(image,1))/3)
-        except Exception:
-            logging.exception("Additional views unavailable")
-    if min(w,h) >= 384 and scores["Detectra"] is not None:
-        try:
-            tiles = [detectra(image.crop((w*x//4,h*y//4,w*(x+2)//4,h*(y+2)//4)))
-                     for y in range(3) for x in range(3)]
-        except Exception:
-            logging.exception("Regional review unavailable")
-    return {"scores":scores,"tiles":tiles}
+        rgb = np.asarray(image)
+        if max(np.ptp(rgb[::4,::4],axis=(0,1))) < 8:
+            return dict(unavailable,flat=True)
+        return scan(rgb)
+    except (OSError,ValueError,KeyError,IndexError):
+        logging.exception("Local detector unavailable")
+        return unavailable
 
 
 REGION_THRESHOLD = 95
@@ -186,25 +119,39 @@ def region_hint(tiles):
     return f" The strongest signs were in the {positions[tiles.index(max(tiles))]}."
 
 
-def verdict(meta, scores, tiles, size):
+def verdict(meta, scores, tiles, size, factors=None, flat=False):
     """Explain the evidence for this copy separately from its editing history."""
     if meta["action"] == "AI composite":
         return "edited", "AI-edited image", "The file says AI changed part of this image. The rest may come from a camera."
     if meta["action"] == "AI generation":
         reason = "The file’s history says AI created this image."
-        if all(v is not None and v >= 50 for v in scores.values()):
-            reason += " Both image checks agree."
+        if (scores["Overall"] or 0) >= 75:
+            reason += " The image patterns also point to AI."
         return "declared", "Likely AI-generated", reason
-    if None in scores.values():
-        return "unknown", "Analysis incomplete", "We couldn’t run both checks, so we can’t tell how this image was made."
     if min(size) < 192:
         return "unknown", "Too small to tell", "This image is too small to check fine details. Try a larger copy."
     if max(size) > 4*min(size):
         return "unknown", "Hard to tell", "This image is so wide or tall that the checks cover too little of it."
-    low, high = sorted(scores.values())
+    if flat:
+        return "unknown", "Hard to tell", "This image has too little visible detail to compare with a photo."
+    score = scores["Overall"]
+    if score is None:
+        return "unknown", "Analysis incomplete", "The local detector couldn’t run. Check the model file and try again."
     hint = region_hint(tiles)
-    if low >= 50 and high >= 85:
-        reason = "Both checks found patterns common in AI-generated images."
+    factors = factors or {}
+    side = 1 if score >= 50 else -1
+    clues = sorted((key for key in factors if side*factors[key] > .05),
+                   key=lambda key:side*factors[key],reverse=True)
+    names = {"Grain":"the grain", "Color":"the color patterns", "Edges":"the edges",
+             "Fine detail":"the fine textures", "Repeating patterns":"the repeating pixel patterns"}
+    subject = " and ".join(names[k] for k in clues[:2]) or "the image patterns"
+    reference = "AI-generated images" if score >= 50 else "camera photos"
+    reason = f"The detector matched {subject} more closely to {reference}."
+    strong_conflict = (min(scores.values()) <= 15 and max(scores.values()) >= 85)
+    capture_record = meta.get("camera") and len(meta.get("capture",{})) >= 2
+    if capture_record and not meta["source"] and not meta["action"] and score >= 75:
+        return "mixed", "Hard to tell", "The file lists a camera and shooting settings, but the image patterns suggest AI. The photo may have been edited."
+    if score >= 75 and not strong_conflict:
         if meta["source"]:
             reason += f" The file also mentions {meta['source']}."
         elif tiles and min(tiles) >= REGION_THRESHOLD:
@@ -212,24 +159,26 @@ def verdict(meta, scores, tiles, size):
         else:
             reason += hint
         return "synthetic", "Likely AI-generated", reason
-    if low >= 50:
-        return "mixed", "Possibly AI-generated", "Both checks lean toward AI, but neither found a strong match in the full image." + hint
     if meta["source"]:
-        return "edited", "AI tool mentioned", f"The file mentions {meta['source']}. It doesn’t say whether AI made the whole image or just edited it."
-    if high >= 50:
-        return "mixed", "Hard to tell", "One check leans toward AI and the other toward a real photo." + hint
-    if hint:
-        return "edited", "Possible AI edits", "Parts of the image look more like AI than the picture as a whole." + hint
+        return "edited", "AI tool mentioned", f"The file mentions {meta['source']}. That alone can’t tell us who made the original."
     if (meta["action"] or "").startswith("AI detector:"):
-        return "edited", "Edited image", "This copy shows few signs of AI, but editing can hide clues. Check the original photo if you have it."
-
-    # Both checks lean toward a photo. Require a strong vote plus a camera
-    # record or a complete regional check before giving the stronger label.
-    if low <= 15 and high < 40 and (meta.get("camera") or len(tiles) == 9):
-        reason = "Neither check found a strong match with AI-generated images."
-        if meta.get("camera"):
+        return "edited", "Edited image", "Editing can hide clues about how this image was made. Check the original if you have it."
+    if strong_conflict:
+        return "mixed", "Hard to tell", "The small details and the picture as a whole point to different answers." + hint
+    if not hint and (score <= 25 or (capture_record and score < 50)):
+        if capture_record:
+            reason += " The file also records the camera and how the shot was taken."
+        elif meta.get("camera"):
             reason += " The file also lists the camera model."
-        else:
+        elif tiles:
             reason += " None of the 9 areas we checked stood out."
         return "photo", "Likely a real photo", reason
-    return "lean-photo", "Looks like a photo", "Both checks lean toward a photo, but the evidence is limited. A shared or compressed image can lose important clues."
+    if hint and score < 50:
+        return "mixed", "Hard to tell", "Some areas look more like AI than the rest of the image." + hint
+    if factors:
+        towards_ai = max(factors,key=factors.get)
+        towards_photo = min(factors,key=factors.get)
+        if factors[towards_ai] > .2 and factors[towards_photo] < -.2:
+            return "unknown", "Hard to tell", (f"We found signs of AI in {names[towards_ai]}, "
+                                                f"but {names[towards_photo]} looked more like a photo.")
+    return "unknown", "Hard to tell", "This image shares patterns with both camera photos and AI images. Try the original file if you have it."
